@@ -54,6 +54,12 @@
   .hist-item { display:flex; justify-content:space-between; padding:7px 0; border-bottom:1px solid var(--line); font-size:13px; }
   .warn { color:var(--amber); font-size:12px; }
   .err { color:var(--red); font-size:12px; margin-top:6px; }
+  .badge-be { background:#3d2f00; color:#f0b429; border:1px solid var(--amber); border-radius:6px; padding:1px 6px; font-size:11px; font-weight:700; white-space:nowrap; }
+  .badge-beplus { background:#0d2b12; color:#7ee787; border:1px solid var(--green); border-radius:6px; padding:1px 6px; font-size:11px; font-weight:700; white-space:nowrap; }
+  .toast { display:none; position:fixed; left:12px; right:12px; bottom:16px; z-index:60; border-radius:10px; padding:12px; font-size:13px; line-height:1.4; }
+  .toast.show { display:block; }
+  .toast.ok { background:#0d2b12; border:1px solid var(--green); color:#7ee787; }
+  .toast.err { background:#2b0d0d; border:1px solid var(--red); color:#ffb3b0; }
 </style>
 </head>
 <body>
@@ -135,6 +141,7 @@
     <button class="green" id="closePosBtn">POSITIVAS (0)</button>
     <button class="red" id="closeAllBtn">FECHAR TUDO</button>
   </div>
+  <p class="muted" style="margin-bottom:10px">BE move o stop para a entrada +0,1% (selo amarelo). BE+ protege uma % do lucro à tua escolha (selo verde). A % já fechada de cada posição aparece só na janela de Fechar %.</p>
   <div id="posList"><p class="muted">Nenhuma posição aberta.</p></div>
 </section>
 
@@ -152,6 +159,22 @@
 </section>
 
 <!-- ============ MODAIS ============ -->
+<div class="toast" id="toast"></div>
+
+<div class="modal" id="bePlusModal"><div class="box">
+  <h3>BE+ — proteger lucro</h3>
+  <p class="muted">Escolhe a % do lucro (PnL) a proteger. O stop move-se para um preço que trava esse lucro — convertido pela alavancagem (ex.: 10% a 3x = 3,33% acima da entrada no LONG).</p>
+  <label>% de lucro a proteger</label>
+  <input type="number" id="bePlusPct" value="10" step="0.1" min="0.1" max="100">
+  <div class="seg" id="bePlusSeg" style="margin-top:8px">
+    <button data-bep="1">1%</button><button data-bep="2">2%</button><button data-bep="5">5%</button><button data-bep="10" class="on">10%</button>
+  </div>
+  <div class="kv"><span>Novo stop loss</span><span id="bePlusSl">—</span></div>
+  <div class="kv"><span>Lucro protegido</span><span id="bePlusProfit">—</span></div>
+  <div class="err" id="bePlusErr"></div>
+  <div class="actions"><button class="ghost" id="bePlusCancel">Cancelar</button><button class="primary" id="bePlusOk">Aplicar BE+</button></div>
+</div></div>
+
 <div class="modal" id="confirmModal"><div class="box">
   <h3 id="confirmTitle">Confirmar</h3>
   <div id="confirmBody"></div>
@@ -174,10 +197,16 @@
 
 <script>
 "use strict";
-/* Rocky Trading — OKX · Fase 1 (simulação)
+/* Rocky Trading — OKX · Fase 1 (simulação) — v2 (13/12/2026, pacote novo do Pedrão)
    Limites travados no código: alavancagem máx. 3x, margem máx. 3% do
    saldo por operação, máx. 2 posições abertas, stop loss obrigatório,
-   TP único e opcional. Sem execução automática e sem nenhuma chave. */
+   TP único e opcional. Sem execução automática e sem nenhuma chave.
+   Novidades v2: BE com folga de 0,1% (selo amarelo «BE 0,1% ✓»);
+   BE+ editável — % de lucro PnL a proteger, SL convertido pela
+   alavancagem (selo verde «BE+ X% ✓»); sem selo «Já fechado» no
+   cartão (a % já fechada só aparece na janela Fechar %); mensagens
+   de concluído desaparecem sozinhas ao fim de 10 s (erros ficam
+   visíveis até serem dispensados); confirmação sempre dentro da app. */
 const LIMITS = { MAX_LEVERAGE: 3, MAX_MARGIN_PCT: 3, MAX_POSITIONS: 2, START_BALANCE: 10000 };
 const PAIRS = [
   { id: "CASHCAT-USDT-SWAP", label: "CASHCAT/USDT", dec: 5 },
@@ -208,6 +237,17 @@ const fmtMoney = v => hidden ? "•••• $" : fmtUsd(v);
 const fmtPct = v => (v >= 0 ? "+" : "") + v.toFixed(2) + "%";
 const fmtPrice = (v, dec) => Number(v).toLocaleString("pt-BR", { minimumFractionDigits: dec, maximumFractionDigits: dec });
 function pairOf(id) { return PAIRS.find(p => p.id === id); }
+
+/* ---------- avisos (toast): concluído some em 10 s; erro fica até dispensar ---------- */
+let toastTimer = null;
+function showToast(msg, kind) {
+  const t = $("toast");
+  t.textContent = msg;
+  t.className = "toast show " + (kind === "err" ? "err" : "ok");
+  if (toastTimer) { clearTimeout(toastTimer); toastTimer = null; }
+  if (kind === "ok") toastTimer = setTimeout(() => { t.classList.remove("show"); }, 10000);
+}
+$("toast").onclick = () => { const t = $("toast"); t.classList.remove("show"); if (toastTimer) { clearTimeout(toastTimer); toastTimer = null; } };
 function usedMargin() { return state.positions.reduce((a, p) => a + p.margin, 0); }
 function pnlOf(p) { const px = prices[p.symbol] ? prices[p.symbol].last : p.entry; return (px - p.entry) * p.qty * (p.side === "long" ? 1 : -1); }
 function pnlPctOf(p) { return p.margin ? (pnlOf(p) / p.margin) * 100 : 0; }
@@ -282,7 +322,7 @@ function renderPositions() {
     const pnl = pnlOf(p), pct = pnlPctOf(p);
     const el = document.createElement("div"); el.className = "poscard";
     el.innerHTML = `<div class="head"><span>${pairOf(p.symbol).label} · ${p.side === "long" ? "LONG ▲" : "SHORT ▼"} ${p.leverage}x</span><span class="${pnl >= 0 ? "pos" : "neg"}">${fmtMoney(pnl)} / ${fmtPct(pct)}</span></div>
-      <div class="kv"><span>Entrada</span><span>${fmtPrice(p.entry, dec)}</span></div>
+      <div class="kv"><span>Entrada</span><span>${fmtPrice(p.entry, dec)} ${beBadgeHtml(p)}</span></div>
       <div class="kv"><span>Preço atual</span><span>${fmtPrice(px, dec)}</span></div>
       <div class="kv"><span>Margem</span><span>${fmtMoney(p.margin)}</span></div>
       <div class="kv"><span>Stop</span><span>${fmtPrice(p.sl, dec)}</span></div>
@@ -294,29 +334,114 @@ function renderPositions() {
         <button data-act="close20">20%</button><button data-act="close50">50%</button>
         <button data-act="close" class="red">Fechar</button>
       </div>`;
-    el.querySelector('[data-act="be"]').onclick = () => { p.sl = p.entry; save(); render(); };
-    el.querySelector('[data-act="beplus"]').onclick = () => { const d = p.entry * 0.005; p.sl = p.side === "long" ? p.entry + d : p.entry - d; save(); render(); };
-    el.querySelector('[data-act="close"]').onclick = () => askConfirm("Fechar posição?", posSummary(p, 100), () => { doClose(p, 100); });
-    el.querySelector('[data-act="close20"]').onclick = () => askConfirm("Fechar 20%?", posSummary(p, 20), () => { doClose(p, 20); });
-    el.querySelector('[data-act="close50"]').onclick = () => askConfirm("Fechar 50%?", posSummary(p, 50), () => { doClose(p, 50); });
+    el.querySelector('[data-act="be"]').onclick = () => applyBE(p);
+    el.querySelector('[data-act="beplus"]').onclick = () => openBePlus(p);
+    el.querySelector('[data-act="close"]').onclick = () => askConfirm("Fechar posição?", posSummary(p, 100), () => { doClose(p, 100); showToast("Posição fechada em simulação.", "ok"); });
+    el.querySelector('[data-act="close20"]').onclick = () => askConfirm("Fechar 20%?", posSummary(p, 20), () => { doClose(p, 20); showToast("20% fechado em simulação.", "ok"); });
+    el.querySelector('[data-act="close50"]').onclick = () => askConfirm("Fechar 50%?", posSummary(p, 50), () => { doClose(p, 50); showToast("50% fechado em simulação.", "ok"); });
     el.querySelector('[data-act="closePct"]').onclick = () => {
       const v = parseFloat(el.querySelector("[data-close-pct]").value);
       if (!v || v < 1 || v > 99) { alert("Escreva uma percentagem de 1 a 99."); return; }
-      askConfirm("Fechar " + v + "%?", posSummary(p, v), () => { doClose(p, v); });
+      askConfirm("Fechar " + v + "%?", posSummary(p, v), () => { doClose(p, v); showToast(v + "% fechado em simulação.", "ok"); });
     };
     list.appendChild(el);
   });
 }
+/* ---------- selos BE / BE+ (na linha da entrada; nunca «Já fechado» no cartão) ---------- */
+function beBadgeHtml(p) {
+  if (!p.be) return "";
+  if (p.be.kind === "be") return '<span class="badge-be">BE 0,1% ✓</span>';
+  return '<span class="badge-beplus">BE+ ' + p.be.pct + '% ✓</span>';
+}
+/* % já fechada — só de fechos parciais confirmados nesta app (qtyOrig é a
+   quantidade da abertura; nunca inferir de ordens antigas da corretora). */
+function closedPctOf(p) {
+  if (!p.qtyOrig || p.qtyOrig <= 0) return 0;
+  return Math.max(0, Math.min(100, (1 - p.qty / p.qtyOrig) * 100));
+}
+function bePlusSl(entry, side, lev, pnlPct) {
+  return side === "long" ? entry * (1 + pnlPct / 100 / lev) : entry * (1 - pnlPct / 100 / lev);
+}
+function applyBE(p) {
+  const dec = pairOf(p.symbol).dec;
+  const px = prices[p.symbol] ? prices[p.symbol].last : p.entry;
+  const newSl = p.side === "long" ? p.entry * 1.001 : p.entry * 0.999;
+  if (p.side === "long" && px <= newSl) {
+    showToast("Ainda não dá para mover para BE: o preço atual (" + fmtPrice(px, dec) + ") está abaixo do stop resultante (" + fmtPrice(newSl, dec) + "). Espera o preço subir acima de " + fmtPrice(newSl, dec) + ".", "err");
+    return;
+  }
+  if (p.side === "short" && px >= newSl) {
+    showToast("Ainda não dá para mover para BE: o preço atual (" + fmtPrice(px, dec) + ") está acima do stop resultante (" + fmtPrice(newSl, dec) + "). Espera o preço descer abaixo de " + fmtPrice(newSl, dec) + ".", "err");
+    return;
+  }
+  p.sl = newSl; p.be = { kind: "be" }; save(); render();
+  showToast("Stop movido para BE 0,1% · novo SL " + fmtPrice(newSl, dec) + ".", "ok");
+}
+
+/* ---------- BE+ editável ---------- */
+let bePlusPos = null;
+function openBePlus(p) {
+  bePlusPos = p;
+  $("bePlusPct").value = 10;
+  $("bePlusSeg").querySelectorAll("button").forEach(x => x.classList.toggle("on", x.dataset.bep === "10"));
+  $("bePlusErr").textContent = "";
+  updateBePlusResult();
+  $("bePlusModal").classList.add("open");
+}
+function updateBePlusResult() {
+  const p = bePlusPos; if (!p) return;
+  const err = $("bePlusErr"), dec = pairOf(p.symbol).dec;
+  const pct = parseFloat($("bePlusPct").value);
+  $("bePlusOk").disabled = false;
+  if (!pct || pct < 0.1 || pct > 100) {
+    err.textContent = "Escolhe uma percentagem de 0,1% a 100%.";
+    $("bePlusSl").textContent = "—"; $("bePlusProfit").textContent = "—";
+    $("bePlusOk").disabled = true; return;
+  }
+  const newSl = bePlusSl(p.entry, p.side, p.leverage, pct);
+  const px = prices[p.symbol] ? prices[p.symbol].last : p.entry;
+  $("bePlusSl").textContent = fmtPrice(newSl, dec);
+  $("bePlusProfit").textContent = fmtMoney(p.margin * pct / 100) + " (" + fmtPct(pct) + " do PnL)";
+  if ((p.side === "long" && newSl >= px) || (p.side === "short" && newSl <= px)) {
+    err.textContent = "O preço atual (" + fmtPrice(px, dec) + ") ainda não chegou lá: o stop resultante (" + fmtPrice(newSl, dec) + ") ficaria além do preço atual. Espera o preço andar mais a teu favor ou escolhe uma % menor.";
+    $("bePlusOk").disabled = true; return;
+  }
+  err.textContent = "";
+}
+$("bePlusPct").oninput = updateBePlusResult;
+$("bePlusSeg").querySelectorAll("button").forEach(b => b.onclick = () => {
+  $("bePlusSeg").querySelectorAll("button").forEach(x => x.classList.remove("on"));
+  b.classList.add("on"); $("bePlusPct").value = b.dataset.bep; updateBePlusResult();
+});
+$("bePlusCancel").onclick = () => { bePlusPos = null; $("bePlusModal").classList.remove("open"); };
+$("bePlusOk").onclick = () => {
+  const p = bePlusPos; if (!p) return;
+  const pct = parseFloat($("bePlusPct").value);
+  const dec = pairOf(p.symbol).dec;
+  const newSl = bePlusSl(p.entry, p.side, p.leverage, pct);
+  const px = prices[p.symbol] ? prices[p.symbol].last : p.entry;
+  if (!pct || pct < 0.1 || pct > 100 || (p.side === "long" && newSl >= px) || (p.side === "short" && newSl <= px)) {
+    updateBePlusResult(); return; // preço andou entretanto: revalidar e recusar com mensagem
+  }
+  p.sl = newSl; p.be = { kind: "beplus", pct }; save(); render();
+  $("bePlusModal").classList.remove("open"); bePlusPos = null;
+  showToast("BE+ " + pct + "% aplicado · novo SL " + fmtPrice(newSl, dec) + " · lucro protegido " + fmtMoney(p.margin * pct / 100) + ".", "ok");
+};
+
 function posSummary(p, pct) {
   const dec = pairOf(p.symbol).dec, px = prices[p.symbol] ? prices[p.symbol].last : p.entry;
   const pnl = (px - p.entry) * p.qty * (pct / 100) * (p.side === "long" ? 1 : -1);
+  const closed = closedPctOf(p);
+  const after = closed + (100 - closed) * (pct / 100);
   return `<div class="kv"><span>Par</span><span>${pairOf(p.symbol).label} ${p.side.toUpperCase()}</span></div>
     <div class="kv"><span>Fechar</span><span>${pct}% · ${(100 - pct)}% fica</span></div>
+    <div class="kv"><span>Já fechado (nesta app)</span><span>${closed.toFixed(0)}% · após este fecho: ${after.toFixed(0)}%</span></div>
     <div class="kv"><span>Preço de fecho</span><span>${fmtPrice(px, dec)}</span></div>
     <div class="kv"><span>PnL desta parte</span><span>${fmtMoney(pnl)} / ${fmtPct(p.margin ? (pnl / (p.margin * pct / 100)) * 100 : 0)}</span></div>`;
 }
 function doClose(p, pct) {
   const px = prices[p.symbol] ? prices[p.symbol].last : p.entry;
+  if (!p.qtyOrig) p.qtyOrig = p.qty; // posições antigas (antes da v2) não têm qtyOrig
   const f = pct / 100, pnl = (px - p.entry) * p.qty * f * (p.side === "long" ? 1 : -1);
   state.balance += pnl;
   state.history.unshift({ symbol: p.symbol, side: p.side, entry: p.entry, exit: px, qty: p.qty * f, margin: p.margin * f, leverage: p.leverage, pnl, reason: pct === 100 ? "MANUAL" : "PARCIAL " + pct + "%", at: new Date().toISOString() });
@@ -366,8 +491,8 @@ $("openBtn").onclick = () => {
     <div class="kv"><span>Take profit</span><span>${tp ? fmtPrice(tp, dec) : "—"}</span></div>
     <p class="warn" style="margin-top:8px">Simulação — nenhuma ordem real é enviada à OKX.</p>`,
     () => {
-      state.positions.push({ id: Date.now(), symbol: $("pair").value, side, entry: px, qty, margin: marg, leverage, sl, tp: tp || null, at: new Date().toISOString() });
-      save(); render(); switchTab("positions");
+      state.positions.push({ id: Date.now(), symbol: $("pair").value, side, entry: px, qty, qtyOrig: qty, margin: marg, leverage, sl, tp: tp || null, be: null, at: new Date().toISOString() });
+      save(); render(); showToast("Posição aberta em simulação · " + pairOf($("pair").value).label + " " + side.toUpperCase() + " " + leverage + "x.", "ok"); switchTab("positions");
     });
 };
 
@@ -376,12 +501,12 @@ $("closePosBtn").onclick = () => {
   const pos = state.positions.filter(p => pnlOf(p) > 0);
   if (!pos.length) { alert("Não há posições positivas abertas."); return; }
   askConfirm("Tens a certeza de que queres fechar?", `<p>Fecha só as <b>${pos.length}</b> posições positivas. As negativas ficam abertas.</p><p class="warn" style="margin-top:8px">Fechar só as positivas realiza os lucros pequenos e deixa as perdas correr — usa com cuidado.</p>`,
-    () => { [...pos].forEach(p => doClose(p, 100)); });
+    () => { [...pos].forEach(p => doClose(p, 100)); showToast(pos.length + " posição(ões) positiva(s) fechada(s) em simulação.", "ok"); });
 };
 $("closeAllBtn").onclick = () => {
   if (!state.positions.length) { alert("Não há posições abertas."); return; }
   askConfirm("Tens a certeza de que queres fechar?", `<p>Fecha <b>todas</b> as ${state.positions.length} posições abertas, positivas e negativas.</p>`,
-    () => { [...state.positions].forEach(p => doClose(p, 100)); });
+    () => { const n = state.positions.length; [...state.positions].forEach(p => doClose(p, 100)); showToast(n + " posição(ões) fechada(s) em simulação.", "ok"); });
 };
 
 /* ---------- VER / OCULTAR + ajuda + abas ---------- */
