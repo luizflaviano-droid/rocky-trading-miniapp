@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Rocky Trading — OKX · Simulação</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  :root { --bg:#0d1117; --card:#161b22; --card2:#1c2128; --line:#30363d; --txt:#e6edf3; --muted:#8b949e; --green:#3fb950; --red:#f85149; --amber:#d29922; --accent:#58a6ff; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { background:var(--bg); color:var(--txt); font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; font-size:14px; padding:10px 12px 70px; }
+  h1 { font-size:17px; margin:4px 0 2px; }
+  .banner { background:#2d1a00; border:1px solid var(--amber); color:#f0b429; border-radius:8px; padding:8px 10px; font-size:12px; margin:8px 0; }
+  .banner.ok { background:#0d2b12; border-color:var(--green); color:#7ee787; }
+  .topbar { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+  button { background:var(--card2); color:var(--txt); border:1px solid var(--line); border-radius:8px; padding:8px 12px; font-size:13px; cursor:pointer; }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  button.primary { background:#1f6feb; border-color:#1f6feb; color:#fff; }
+  button.green { background:#238636; border-color:#238636; color:#fff; }
+  button.red { background:#da3633; border-color:#da3633; color:#fff; }
+  button.ghost { background:transparent; }
+  .tabs { display:flex; gap:6px; margin:12px 0; }
+  .tabs button { flex:1; padding:10px 4px; }
+  .tabs button.active { background:#1f6feb; border-color:#1f6feb; color:#fff; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px; margin-bottom:10px; }
+  .card h2 { font-size:14px; margin-bottom:8px; display:flex; justify-content:space-between; align-items:center; }
+  .info { color:var(--accent); cursor:pointer; font-size:13px; }
+  .help { display:none; color:var(--muted); font-size:12px; margin:6px 0; line-height:1.5; }
+  .help.open { display:block; }
+  label { display:block; color:var(--muted); font-size:12px; margin:10px 0 4px; }
+  select, input[type=number], input[type=text] { width:100%; background:var(--card2); color:var(--txt); border:1px solid var(--line); border-radius:8px; padding:10px; font-size:15px; }
+  .row { display:flex; gap:8px; }
+  .row > * { flex:1; }
+  .seg { display:flex; gap:6px; }
+  .seg button { flex:1; }
+  .seg button.on { background:#1f6feb; border-color:#1f6feb; color:#fff; }
+  .kv { display:flex; justify-content:space-between; padding:4px 0; font-size:13px; }
+  .kv span:last-child { font-weight:600; }
+  .muted { color:var(--muted); font-size:12px; }
+  .pos { color:var(--green); } .neg { color:var(--red); }
+  .sums { display:flex; gap:8px; margin-bottom:10px; }
+  .sums .box { flex:1; background:var(--card); border:1px solid var(--line); border-radius:8px; padding:8px; text-align:center; }
+  .sums .box b { display:block; font-size:13px; }
+  .poscard { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:10px; margin-bottom:8px; font-size:13px; }
+  .poscard .head { display:flex; justify-content:space-between; font-weight:700; }
+  .poscard .actions { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+  .poscard .actions button { padding:6px 9px; font-size:12px; }
+  .modal { display:none; position:fixed; inset:0; background:rgba(0,0,0,.7); z-index:50; align-items:center; justify-content:center; padding:16px; }
+  .modal.open { display:flex; }
+  .modal .box { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; width:100%; max-width:420px; }
+  .modal h3 { font-size:15px; margin-bottom:10px; }
+  .modal .actions { display:flex; gap:8px; margin-top:14px; }
+  .modal .actions button { flex:1; }
+  .hist-item { display:flex; justify-content:space-between; padding:7px 0; border-bottom:1px solid var(--line); font-size:13px; }
+  .warn { color:var(--amber); font-size:12px; }
+  .err { color:var(--red); font-size:12px; margin-top:6px; }
+</style>
+</head>
+<body>
+<div class="topbar">
+  <div>
+    <h1>Rocky Trading · OKX</h1>
+    <div class="muted">SIMULAÇÃO · conta virtual · sem dinheiro real</div>
+  </div>
+  <div>
+    <button id="riskBtn" title="Calculadora de risco">💡 Risco</button>
+    <button id="toggleHide">VER</button>
+  </div>
+</div>
+<div class="banner">SIMULAÇÃO · preços reais da OKX · nenhuma ordem real é enviada · stop loss obrigatório</div>
+<div class="banner ok" id="backendBanner">Backend: fase 1 — simulação local, sem backend · sem execução</div>
+
+<div class="tabs">
+  <button data-tab="trading" class="active">Trading</button>
+  <button data-tab="positions">Posições <span id="posCount"></span></button>
+  <button data-tab="history">Histórico</button>
+</div>
+
+<!-- ============ TRADING ============ -->
+<section id="tab-trading">
+  <div class="card">
+    <h2>Saldo virtual <span class="info" data-help="h-saldo">ⓘ</span></h2>
+    <div class="help" id="h-saldo">Conta virtual de US$ 10.000 para treinar. A margem máxima por operação é 3% do saldo (US$ 300 com saldo cheio) — o tamanho que o Luiz já usa. O saldo só muda com lucros e perdas da simulação. Botão "repor" devolve os US$ 10.000.</div>
+    <div class="kv"><span>Saldo</span><span id="balance">$ —</span></div>
+    <div class="kv"><span>Disponível</span><span id="available">$ —</span></div>
+    <div class="kv"><span>PnL não realizado</span><span id="unrealized">—</span></div>
+    <div class="kv"><span>Posições abertas</span><span id="openCount">0 / 2</span></div>
+    <button class="ghost" id="resetSim" style="margin-top:6px">Repor simulação (US$ 10.000)</button>
+  </div>
+
+  <div class="card">
+    <h2>Abrir posição <span class="info" data-help="h-open">ⓘ</span></h2>
+    <div class="help" id="h-open">Preço de entrada = preço atual da OKX no momento da confirmação. Alavancagem máxima 3x. Stop loss é obrigatório — sem ele a operação não abre. Take profit é único e opcional. Nada é executado sem você confirmar o resumo.</div>
+    <label>Par (perpétuo OKX)</label>
+    <select id="pair"></select>
+    <div class="kv"><span>Preço atual (OKX)</span><span id="livePrice">—</span></div>
+    <div class="kv"><span>24h: máx / mín</span><span id="liveRange" class="muted">—</span></div>
+    <label>Direção</label>
+    <div class="seg" id="sideSeg">
+      <button data-side="long" class="on">LONG ▲</button>
+      <button data-side="short">SHORT ▼</button>
+    </div>
+    <label>Alavancagem (máx. 3x)</label>
+    <div class="seg" id="levSeg">
+      <button data-lev="1">1x</button>
+      <button data-lev="2">2x</button>
+      <button data-lev="3" class="on">3x</button>
+    </div>
+    <label>Margem — % do saldo (máx. 3%)</label>
+    <div class="seg" id="margSeg">
+      <button data-marg="1">1%</button>
+      <button data-marg="2">2%</button>
+      <button data-marg="3" class="on">3%</button>
+    </div>
+    <div class="kv"><span>Margem</span><span id="margVal">$ —</span></div>
+    <div class="kv"><span>Valor da ordem</span><span id="orderVal">$ —</span></div>
+    <label>Stop loss (obrigatório)</label>
+    <input type="number" id="sl" step="any" placeholder="ex.: 4.18">
+    <div class="kv"><span>Risco até o stop</span><span id="riskVal">—</span></div>
+    <label>Take profit (opcional)</label>
+    <input type="number" id="tp" step="any" placeholder="ex.: 4.95">
+    <div class="err" id="formErr"></div>
+    <button class="primary" id="openBtn" style="width:100%; margin-top:12px; padding:12px">Revisar abertura</button>
+  </div>
+</section>
+
+<!-- ============ POSIÇÕES ============ -->
+<section id="tab-positions" style="display:none">
+  <div class="sums">
+    <div class="box"><b class="pos">POSITIVAS (<span id="nPos">0</span>)</b><span id="sumPos">—</span></div>
+    <div class="box"><b class="neg">NEGATIVAS (<span id="nNeg">0</span>)</b><span id="sumNeg">—</span></div>
+    <div class="box"><b>TOTAL (<span id="nTot">0</span>)</b><span id="sumTot">—</span></div>
+  </div>
+  <div class="row" style="margin-bottom:10px">
+    <button class="green" id="closePosBtn">POSITIVAS (0)</button>
+    <button class="red" id="closeAllBtn">FECHAR TUDO</button>
+  </div>
+  <div id="posList"><p class="muted">Nenhuma posição aberta.</p></div>
+</section>
+
+<!-- ============ HISTÓRICO ============ -->
+<section id="tab-history" style="display:none">
+  <div class="card">
+    <h2>Resultado da simulação <span class="info" data-help="h-hist">ⓘ</span></h2>
+    <div class="help" id="h-hist">Só entram aqui operações realmente fechadas na simulação, com o PnL de cada uma. Nada é inventado.</div>
+    <div class="kv"><span>Total ganho/perdido</span><span id="histTotal">—</span></div>
+    <div class="kv"><span>Operações ganhas</span><span id="histWins">0</span></div>
+    <div class="kv"><span>Operações perdidas</span><span id="histLosses">0</span></div>
+    <div class="kv"><span>Taxa de acerto</span><span id="histWinRate">—</span></div>
+  </div>
+  <div class="card"><div id="histList"><p class="muted">Nenhuma operação fechada ainda.</p></div></div>
+</section>
+
+<!-- ============ MODAIS ============ -->
+<div class="modal" id="confirmModal"><div class="box">
+  <h3 id="confirmTitle">Confirmar</h3>
+  <div id="confirmBody"></div>
+  <div class="actions"><button class="ghost" id="confirmCancel">Cancelar</button><button class="primary" id="confirmOk">Confirmar</button></div>
+</div></div>
+
+<div class="modal" id="riskModal"><div class="box">
+  <h3>💡 Calculadora de risco</h3>
+  <div class="kv"><span>Saldo</span><span id="rBalance">—</span></div>
+  <div class="kv"><span>Disponível</span><span id="rAvailable">—</span></div>
+  <div class="kv"><span>PnL não realizado</span><span id="rUnreal">—</span></div>
+  <label>% total para arriscar (editável)</label>
+  <input type="number" id="rPct" value="3" step="0.5" min="0.5" max="10">
+  <label>Nº de trades para dividir o risco</label>
+  <input type="number" id="rTrades" value="1" step="1" min="1" max="10">
+  <div class="kv"><span>Risco total</span><span id="rTotal">—</span></div>
+  <div class="kv"><span>Risco por trade</span><span id="rPer">—</span></div>
+  <div class="actions"><button class="primary" id="riskClose" style="flex:1">Fechar</button></div>
+</div></div>
+
+<script>
+"use strict";
+/* Rocky Trading — OKX · Fase 1 (simulação)
+   Limites travados no código: alavancagem máx. 3x, margem máx. 3% do
+   saldo por operação, máx. 2 posições abertas, stop loss obrigatório,
+   TP único e opcional. Sem execução automática e sem nenhuma chave. */
+const LIMITS = { MAX_LEVERAGE: 3, MAX_MARGIN_PCT: 3, MAX_POSITIONS: 2, START_BALANCE: 10000 };
+const PAIRS = [
+  { id: "CASHCAT-USDT-SWAP", label: "CASHCAT/USDT", dec: 5 },
+  { id: "BTW-USDT-SWAP",     label: "BTW/USDT",     dec: 4 },
+  { id: "AKE-USDT-SWAP",     label: "AKE/USDT",     dec: 7 },
+  { id: "INIT-USDT-SWAP",    label: "INIT/USDT",    dec: 5 },
+  { id: "PIEVERSE-USDT-SWAP",label: "PIEVERSE/USDT",dec: 4 },
+  { id: "PI-USDT-SWAP",      label: "PI/USDT",      dec: 5 },
+  { id: "BTC-USDT-SWAP",     label: "BTC/USDT",     dec: 1 },
+  { id: "ETH-USDT-SWAP",     label: "ETH/USDT",     dec: 2 },
+  { id: "SOL-USDT-SWAP",     label: "SOL/USDT",     dec: 2 },
+];
+const LS_KEY = "rocky-okx-sim-v1";
+let state = load();
+let prices = {};          // instId -> {last, high24h, low24h}
+let hidden = true;        // valores em $ ocultos por omissão
+let side = "long", leverage = 3, marginPct = 3;
+let pendingAction = null; // função a executar após confirmação no modal
+
+function load() {
+  try { const s = JSON.parse(localStorage.getItem(LS_KEY)); if (s && typeof s.balance === "number") return s; } catch (e) {}
+  return { balance: LIMITS.START_BALANCE, positions: [], history: [] };
+}
+function save() { localStorage.setItem(LS_KEY, JSON.stringify(state)); }
+const $ = id => document.getElementById(id);
+const fmtUsd = v => "$" + Number(v).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const fmtMoney = v => hidden ? "•••• $" : fmtUsd(v);
+const fmtPct = v => (v >= 0 ? "+" : "") + v.toFixed(2) + "%";
+const fmtPrice = (v, dec) => Number(v).toLocaleString("pt-BR", { minimumFractionDigits: dec, maximumFractionDigits: dec });
+function pairOf(id) { return PAIRS.find(p => p.id === id); }
+function usedMargin() { return state.positions.reduce((a, p) => a + p.margin, 0); }
+function pnlOf(p) { const px = prices[p.symbol] ? prices[p.symbol].last : p.entry; return (px - p.entry) * p.qty * (p.side === "long" ? 1 : -1); }
+function pnlPctOf(p) { return p.margin ? (pnlOf(p) / p.margin) * 100 : 0; }
+function unrealized() { return state.positions.reduce((a, p) => a + pnlOf(p), 0); }
+
+/* ---------- preços públicos OKX ---------- */
+async function fetchPrices() {
+  const ids = PAIRS.map(p => p.id).join(",");
+  try {
+    const r = await fetch("https://www.okx.com/api/v5/market/tickers?instType=SWAP&instId=" + encodeURIComponent(ids));
+    const j = await r.json();
+    (j.data || []).forEach(d => { prices[d.instId] = { last: parseFloat(d.last), high24h: parseFloat(d.high24h), low24h: parseFloat(d.low24h) }; });
+  } catch (e) { /* sem rede: mantém últimos preços; a app avisa no preço */ }
+  checkStops(); render();
+}
+function livePrice() { const p = prices[$("pair").value]; return p ? p.last : null; }
+
+/* ---------- stop / take profit (ordens da simulação) ---------- */
+function checkStops() {
+  let changed = false;
+  state.positions = state.positions.filter(p => {
+    const px = prices[p.symbol] ? prices[p.symbol].last : null; if (px == null) return true;
+    let reason = null;
+    if (p.side === "long") { if (px <= p.sl) reason = "STOP"; else if (p.tp && px >= p.tp) reason = "TP"; }
+    else { if (px >= p.sl) reason = "STOP"; else if (p.tp && px <= p.tp) reason = "TP"; }
+    if (reason) { closePosition(p, px, reason); changed = true; return false; }
+    return true;
+  });
+  if (changed) save();
+}
+function closePosition(p, px, reason) {
+  const pnl = (px - p.entry) * p.qty * (p.side === "long" ? 1 : -1);
+  state.balance += pnl;
+  state.history.unshift({ symbol: p.symbol, side: p.side, entry: p.entry, exit: px, qty: p.qty, margin: p.margin, leverage: p.leverage, pnl, reason, at: new Date().toISOString() });
+}
+
+/* ---------- render ---------- */
+function render() {
+  const bal = state.balance, avail = bal - usedMargin(), un = unrealized();
+  $("balance").textContent = fmtMoney(bal);
+  $("available").textContent = fmtMoney(avail);
+  $("unrealized").textContent = fmtMoney(un) + " / " + fmtPct(bal ? (un / bal) * 100 : 0);
+  $("openCount").textContent = state.positions.length + " / " + LIMITS.MAX_POSITIONS;
+  $("posCount").textContent = state.positions.length ? "(" + state.positions.length + ")" : "";
+  const p = prices[$("pair").value];
+  if (p) { const dec = pairOf($("pair").value).dec; $("livePrice").textContent = fmtPrice(p.last, dec); $("liveRange").textContent = fmtPrice(p.high24h, dec) + " / " + fmtPrice(p.low24h, dec); }
+  else { $("livePrice").textContent = "sem conexão — tentando…"; $("liveRange").textContent = "—"; }
+  const marg = bal * marginPct / 100, order = marg * leverage;
+  $("margVal").textContent = fmtMoney(marg) + " (" + marginPct + "%)";
+  $("orderVal").textContent = fmtMoney(order);
+  const sl = parseFloat($("sl").value), px = livePrice();
+  if (px && sl) {
+    const qty = order / px, risk = Math.abs(px - sl) * qty;
+    $("riskVal").textContent = fmtMoney(risk) + " (" + fmtPct(bal ? (risk / bal) * 100 : 0) + " do saldo)";
+  } else $("riskVal").textContent = "—";
+  renderPositions(); renderHistory();
+}
+function renderPositions() {
+  const pos = state.positions.filter(p => pnlOf(p) > 0), neg = state.positions.filter(p => pnlOf(p) <= 0);
+  const sum = arr => arr.reduce((a, p) => a + pnlOf(p), 0);
+  const sumPct = arr => { const m = arr.reduce((a, p) => a + p.margin, 0); return m ? (sum(arr) / m) * 100 : 0; };
+  $("nPos").textContent = pos.length; $("nNeg").textContent = neg.length; $("nTot").textContent = state.positions.length;
+  $("sumPos").textContent = fmtMoney(sum(pos)) + " / " + fmtPct(sumPct(pos));
+  $("sumNeg").textContent = fmtMoney(sum(neg)) + " / " + fmtPct(sumPct(neg));
+  $("sumTot").textContent = fmtMoney(unrealized()) + " / " + fmtPct(state.balance ? (unrealized() / state.balance) * 100 : 0);
+  $("closePosBtn").textContent = "POSITIVAS (" + pos.length + ")";
+  const list = $("posList");
+  if (!state.positions.length) { list.innerHTML = '<p class="muted">Nenhuma posição aberta.</p>'; return; }
+  list.innerHTML = "";
+  state.positions.forEach(p => {
+    const dec = pairOf(p.symbol).dec, px = prices[p.symbol] ? prices[p.symbol].last : p.entry;
+    const pnl = pnlOf(p), pct = pnlPctOf(p);
+    const el = document.createElement("div"); el.className = "poscard";
+    el.innerHTML = `<div class="head"><span>${pairOf(p.symbol).label} · ${p.side === "long" ? "LONG ▲" : "SHORT ▼"} ${p.leverage}x</span><span class="${pnl >= 0 ? "pos" : "neg"}">${fmtMoney(pnl)} / ${fmtPct(pct)}</span></div>
+      <div class="kv"><span>Entrada</span><span>${fmtPrice(p.entry, dec)}</span></div>
+      <div class="kv"><span>Preço atual</span><span>${fmtPrice(px, dec)}</span></div>
+      <div class="kv"><span>Margem</span><span>${fmtMoney(p.margin)}</span></div>
+      <div class="kv"><span>Stop</span><span>${fmtPrice(p.sl, dec)}</span></div>
+      <div class="kv"><span>Take profit</span><span>${p.tp ? fmtPrice(p.tp, dec) : "—"}</span></div>
+      <div class="actions">
+        <button data-act="be">BE</button><button data-act="beplus">BE+</button>
+        <input type="number" data-close-pct placeholder="%" min="1" max="99" style="width:64px">
+        <button data-act="closePct">Fechar %</button>
+        <button data-act="close20">20%</button><button data-act="close50">50%</button>
+        <button data-act="close" class="red">Fechar</button>
+      </div>`;
+    el.querySelector('[data-act="be"]').onclick = () => { p.sl = p.entry; save(); render(); };
+    el.querySelector('[data-act="beplus"]').onclick = () => { const d = p.entry * 0.005; p.sl = p.side === "long" ? p.entry + d : p.entry - d; save(); render(); };
+    el.querySelector('[data-act="close"]').onclick = () => askConfirm("Fechar posição?", posSummary(p, 100), () => { doClose(p, 100); });
+    el.querySelector('[data-act="close20"]').onclick = () => askConfirm("Fechar 20%?", posSummary(p, 20), () => { doClose(p, 20); });
+    el.querySelector('[data-act="close50"]').onclick = () => askConfirm("Fechar 50%?", posSummary(p, 50), () => { doClose(p, 50); });
+    el.querySelector('[data-act="closePct"]').onclick = () => {
+      const v = parseFloat(el.querySelector("[data-close-pct]").value);
+      if (!v || v < 1 || v > 99) { alert("Escreva uma percentagem de 1 a 99."); return; }
+      askConfirm("Fechar " + v + "%?", posSummary(p, v), () => { doClose(p, v); });
+    };
+    list.appendChild(el);
+  });
+}
+function posSummary(p, pct) {
+  const dec = pairOf(p.symbol).dec, px = prices[p.symbol] ? prices[p.symbol].last : p.entry;
+  const pnl = (px - p.entry) * p.qty * (pct / 100) * (p.side === "long" ? 1 : -1);
+  return `<div class="kv"><span>Par</span><span>${pairOf(p.symbol).label} ${p.side.toUpperCase()}</span></div>
+    <div class="kv"><span>Fechar</span><span>${pct}% · ${(100 - pct)}% fica</span></div>
+    <div class="kv"><span>Preço de fecho</span><span>${fmtPrice(px, dec)}</span></div>
+    <div class="kv"><span>PnL desta parte</span><span>${fmtMoney(pnl)} / ${fmtPct(p.margin ? (pnl / (p.margin * pct / 100)) * 100 : 0)}</span></div>`;
+}
+function doClose(p, pct) {
+  const px = prices[p.symbol] ? prices[p.symbol].last : p.entry;
+  const f = pct / 100, pnl = (px - p.entry) * p.qty * f * (p.side === "long" ? 1 : -1);
+  state.balance += pnl;
+  state.history.unshift({ symbol: p.symbol, side: p.side, entry: p.entry, exit: px, qty: p.qty * f, margin: p.margin * f, leverage: p.leverage, pnl, reason: pct === 100 ? "MANUAL" : "PARCIAL " + pct + "%", at: new Date().toISOString() });
+  if (pct === 100) state.positions = state.positions.filter(x => x !== p);
+  else { p.qty *= (1 - f); p.margin *= (1 - f); }
+  save(); render();
+}
+function renderHistory() {
+  const h = state.history, tot = h.reduce((a, x) => a + x.pnl, 0);
+  const wins = h.filter(x => x.pnl > 0).length, losses = h.filter(x => x.pnl <= 0).length;
+  $("histTotal").textContent = fmtMoney(tot) + " / " + fmtPct(LIMITS.START_BALANCE ? (tot / LIMITS.START_BALANCE) * 100 : 0);
+  $("histWins").textContent = wins; $("histLosses").textContent = losses;
+  $("histWinRate").textContent = h.length ? ((wins / h.length) * 100).toFixed(0) + "%" : "—";
+  const list = $("histList");
+  if (!h.length) { list.innerHTML = "<p class='muted'>Nenhuma operação fechada ainda.</p>"; return; }
+  list.innerHTML = h.map(x => `<div class="hist-item"><span>${pairOf(x.symbol).label} · ${x.side.toUpperCase()} ${x.leverage}x · ${x.reason}<br><span class="muted">${fmtPrice(x.entry, pairOf(x.symbol).dec)} → ${fmtPrice(x.exit, pairOf(x.symbol).dec)}</span></span><span class="${x.pnl >= 0 ? "pos" : "neg"}">${fmtMoney(x.pnl)} / ${fmtPct(x.margin ? (x.pnl / x.margin) * 100 : 0)}</span></div>`).join("");
+}
+
+/* ---------- modal de confirmação ---------- */
+function askConfirm(title, bodyHtml, fn) {
+  $("confirmTitle").textContent = title; $("confirmBody").innerHTML = bodyHtml;
+  pendingAction = fn; $("confirmModal").classList.add("open");
+}
+$("confirmCancel").onclick = () => { pendingAction = null; $("confirmModal").classList.remove("open"); };
+$("confirmOk").onclick = () => { $("confirmModal").classList.remove("open"); if (pendingAction) { pendingAction(); pendingAction = null; } };
+
+/* ---------- abrir posição ---------- */
+$("openBtn").onclick = () => {
+  const err = $("formErr"); err.textContent = "";
+  if (state.positions.length >= LIMITS.MAX_POSITIONS) { err.textContent = "Limite atingido: máximo de " + LIMITS.MAX_POSITIONS + " posições abertas."; return; }
+  const px = livePrice(); if (!px) { err.textContent = "Sem preço da OKX no momento — tente de novo em alguns segundos."; return; }
+  const sl = parseFloat($("sl").value), tp = parseFloat($("tp").value);
+  if (!sl || sl <= 0) { err.textContent = "Stop loss é obrigatório."; return; }
+  if (side === "long" && sl >= px) { err.textContent = "No LONG, o stop tem de ficar abaixo do preço atual."; return; }
+  if (side === "short" && sl <= px) { err.textContent = "No SHORT, o stop tem de ficar acima do preço atual."; return; }
+  if (tp && ((side === "long" && tp <= px) || (side === "short" && tp >= px))) { err.textContent = "O take profit tem de ficar a favor do preço atual."; return; }
+  const marg = state.balance * marginPct / 100, order = marg * leverage, qty = order / px;
+  const risk = Math.abs(px - sl) * qty;
+  const dec = pairOf($("pair").value).dec;
+  askConfirm("Confirmar abertura? (simulação)", `
+    <div class="kv"><span>Par</span><span>${pairOf($("pair").value).label} ${side.toUpperCase()} ${leverage}x</span></div>
+    <div class="kv"><span>Entrada</span><span>${fmtPrice(px, dec)}</span></div>
+    <div class="kv"><span>Margem</span><span>${fmtMoney(marg)} (${marginPct}% do saldo)</span></div>
+    <div class="kv"><span>Valor da ordem</span><span>${fmtMoney(order)}</span></div>
+    <div class="kv"><span>Quantidade</span><span>${qty.toFixed(4)}</span></div>
+    <div class="kv"><span>Stop loss</span><span>${fmtPrice(sl, dec)} · risco ${fmtMoney(risk)}</span></div>
+    <div class="kv"><span>Take profit</span><span>${tp ? fmtPrice(tp, dec) : "—"}</span></div>
+    <p class="warn" style="margin-top:8px">Simulação — nenhuma ordem real é enviada à OKX.</p>`,
+    () => {
+      state.positions.push({ id: Date.now(), symbol: $("pair").value, side, entry: px, qty, margin: marg, leverage, sl, tp: tp || null, at: new Date().toISOString() });
+      save(); render(); switchTab("positions");
+    });
+};
+
+/* ---------- fechar positivas / tudo ---------- */
+$("closePosBtn").onclick = () => {
+  const pos = state.positions.filter(p => pnlOf(p) > 0);
+  if (!pos.length) { alert("Não há posições positivas abertas."); return; }
+  askConfirm("Tens a certeza de que queres fechar?", `<p>Fecha só as <b>${pos.length}</b> posições positivas. As negativas ficam abertas.</p><p class="warn" style="margin-top:8px">Fechar só as positivas realiza os lucros pequenos e deixa as perdas correr — usa com cuidado.</p>`,
+    () => { [...pos].forEach(p => doClose(p, 100)); });
+};
+$("closeAllBtn").onclick = () => {
+  if (!state.positions.length) { alert("Não há posições abertas."); return; }
+  askConfirm("Tens a certeza de que queres fechar?", `<p>Fecha <b>todas</b> as ${state.positions.length} posições abertas, positivas e negativas.</p>`,
+    () => { [...state.positions].forEach(p => doClose(p, 100)); });
+};
+
+/* ---------- VER / OCULTAR + ajuda + abas ---------- */
+$("toggleHide").onclick = () => { hidden = !hidden; $("toggleHide").textContent = hidden ? "VER" : "OCULTAR"; render(); };
+document.querySelectorAll(".info").forEach(el => el.onclick = () => { const h = $(el.dataset.help); if (h) h.classList.toggle("open"); });
+function switchTab(name) {
+  document.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("active", b.dataset.tab === name));
+  ["trading", "positions", "history"].forEach(t => $("tab-" + t).style.display = t === name ? "block" : "none");
+}
+document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => switchTab(b.dataset.tab));
+function seg(id, attr, fn) { const el = $(id); el.querySelectorAll("button").forEach(b => b.onclick = () => { el.querySelectorAll("button").forEach(x => x.classList.remove("on")); b.classList.add("on"); fn(b.dataset[attr]); render(); }); }
+seg("sideSeg", "side", v => side = v);
+seg("levSeg", "lev", v => leverage = Math.min(parseInt(v), LIMITS.MAX_LEVERAGE));
+seg("margSeg", "marg", v => marginPct = Math.min(parseInt(v), LIMITS.MAX_MARGIN_PCT));
+
+/* ---------- calculadora de risco ---------- */
+$("riskBtn").onclick = () => { $("riskModal").classList.add("open"); calcRisk(); };
+$("riskClose").onclick = () => $("riskModal").classList.remove("open");
+function calcRisk() {
+  const bal = state.balance, avail = bal - usedMargin(), un = unrealized();
+  $("rBalance").textContent = fmtMoney(bal); $("rAvailable").textContent = fmtMoney(avail); $("rUnreal").textContent = fmtMoney(un) + " / " + fmtPct(bal ? (un / bal) * 100 : 0);
+  const pct = parseFloat($("rPct").value) || 0, n = parseInt($("rTrades").value) || 1;
+  $("rTotal").textContent = fmtMoney(bal * pct / 100); $("rPer").textContent = fmtMoney(bal * pct / 100 / n);
+}
+$("rPct").oninput = calcRisk; $("rTrades").oninput = calcRisk;
+
+/* ---------- repor simulação ---------- */
+$("resetSim").onclick = () => askConfirm("Repor a simulação?", "<p>Apaga posições e histórico da simulação e repõe o saldo virtual em US$ 10.000.</p>", () => { state = { balance: LIMITS.START_BALANCE, positions: [], history: [] }; save(); render(); });
+
+/* ---------- init ---------- */
+$("pair").innerHTML = PAIRS.map(p => `<option value="${p.id}">${p.label}</option>`).join("");
+$("pair").onchange = render;
+if (window.Telegram && Telegram.WebApp) { Telegram.WebApp.ready(); Telegram.WebApp.expand(); }
+fetchPrices(); setInterval(fetchPrices, 5000); render();
+</script>
+</body>
+</html>
