@@ -54,6 +54,11 @@
   .hist-item { display:flex; justify-content:space-between; padding:7px 0; border-bottom:1px solid var(--line); font-size:13px; }
   .warn { color:var(--amber); font-size:12px; }
   .err { color:var(--red); font-size:12px; margin-top:6px; }
+  .sug { display:none; margin-top:4px; border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+  .sug.show { display:block; }
+  .sug button { display:flex; justify-content:space-between; width:100%; background:var(--card2); border:none; border-bottom:1px solid var(--line); border-radius:0; padding:10px; font-size:13px; text-align:left; }
+  .sug button:last-child { border-bottom:none; }
+  .sug button small { color:var(--muted); }
   .badge-be { background:#3d2f00; color:#f0b429; border:1px solid var(--amber); border-radius:6px; padding:1px 6px; font-size:11px; font-weight:700; white-space:nowrap; }
   .badge-beplus { background:#0d2b12; color:#7ee787; border:1px solid var(--green); border-radius:6px; padding:1px 6px; font-size:11px; font-weight:700; white-space:nowrap; }
   .toast { display:none; position:fixed; left:12px; right:12px; bottom:16px; z-index:60; border-radius:10px; padding:12px; font-size:13px; line-height:1.4; }
@@ -96,9 +101,13 @@
 
   <div class="card">
     <h2>Abrir posição <span class="info" data-help="h-open">ⓘ</span></h2>
-    <div class="help" id="h-open">Preço de entrada = preço atual da OKX no momento da confirmação. Alavancagem máxima 3x. Stop loss é obrigatório — sem ele a operação não abre. Take profit é único e opcional. Nada é executado sem você confirmar o resumo.</div>
+    <div class="help" id="h-open">Preço de entrada = preço atual da OKX no momento da confirmação. Alavancagem máxima 3x. Stop loss é obrigatório — sem ele a operação não abre. Take profit é único e opcional. Nada é executado sem você confirmar o resumo. Para testar outro par, escreve o nome na busca abaixo — só entram pares que existem como perpétuo USDT na OKX.</div>
     <label>Par (perpétuo OKX)</label>
     <select id="pair"></select>
+    <label>Buscar par na OKX</label>
+    <input type="text" id="pairSearch" placeholder="ex.: O, XPL, BTC" autocomplete="off" autocapitalize="characters">
+    <div class="sug" id="pairSug"></div>
+    <div class="err" id="pairSearchErr"></div>
     <div class="kv"><span>Preço atual (OKX)</span><span id="livePrice">—</span></div>
     <div class="kv"><span>24h: máx / mín</span><span id="liveRange" class="muted">—</span></div>
     <label>Direção</label>
@@ -206,8 +215,17 @@
    alavancagem (selo verde «BE+ X% ✓»); sem selo «Já fechado» no
    cartão (a % já fechada só aparece na janela Fechar %); mensagens
    de concluído desaparecem sozinhas ao fim de 10 s (erros ficam
-   visíveis até serem dispensados); confirmação sempre dentro da app. */
+   visíveis até serem dispensados); confirmação sempre dentro da app.
+   Novidade 14/12/2026 (busca de pares): campo «Buscar par na OKX»
+   — a lista de perpétuos USDT vem do Worker (/api/instruments, com
+   reserva direta na OKX); ao escolher um par ele entra na lista e
+   fica guardado (localStorage), e pode abrir posição simulada com
+   os mesmos limites (3x, 3%, máx. 2, stop obrigatório). Par que não
+   existe na OKX não entra — mostra «Par não encontrado na OKX». */
 const LIMITS = { MAX_LEVERAGE: 3, MAX_MARGIN_PCT: 3, MAX_POSITIONS: 2, START_BALANCE: 10000 };
+/* Backend (só para a lista pública de instrumentos; a simulação em si
+   continua local). Se o backend falhar, a busca tenta a OKX direto. */
+const BACKEND_URL = "https://rocky-trading-backend.luizflaviano.workers.dev";
 const PAIRS = [
   { id: "CASHCAT-USDT-SWAP", label: "CASHCAT/USDT", dec: 5 },
   { id: "BTW-USDT-SWAP",     label: "BTW/USDT",     dec: 4 },
@@ -219,8 +237,13 @@ const PAIRS = [
   { id: "ETH-USDT-SWAP",     label: "ETH/USDT",     dec: 2 },
   { id: "SOL-USDT-SWAP",     label: "SOL/USDT",     dec: 2 },
 ];
+/* Pares fixos acima + pares que o utilizador adicionar pela busca
+   (guardados em state.customPairs, no mesmo formato {id, label, dec}). */
+let instruments = []; // lista pública da OKX: {instId, base, minSz, tickSz, lotSz, maxLever}
 const LS_KEY = "rocky-okx-sim-v1";
 let state = load();
+if (!Array.isArray(state.customPairs)) state.customPairs = [];
+function allPairs() { return PAIRS.concat(state.customPairs); }
 let prices = {};          // instId -> {last, high24h, low24h}
 let hidden = true;        // valores em $ ocultos por omissão
 let side = "long", leverage = 3, marginPct = 3;
@@ -228,7 +251,7 @@ let pendingAction = null; // função a executar após confirmação no modal
 
 function load() {
   try { const s = JSON.parse(localStorage.getItem(LS_KEY)); if (s && typeof s.balance === "number") return s; } catch (e) {}
-  return { balance: LIMITS.START_BALANCE, positions: [], history: [] };
+  return { balance: LIMITS.START_BALANCE, positions: [], history: [], customPairs: [] };
 }
 function save() { localStorage.setItem(LS_KEY, JSON.stringify(state)); }
 const $ = id => document.getElementById(id);
@@ -236,7 +259,93 @@ const fmtUsd = v => "$" + Number(v).toLocaleString("pt-BR", { minimumFractionDig
 const fmtMoney = v => hidden ? "•••• $" : fmtUsd(v);
 const fmtPct = v => (v >= 0 ? "+" : "") + v.toFixed(2) + "%";
 const fmtPrice = (v, dec) => Number(v).toLocaleString("pt-BR", { minimumFractionDigits: dec, maximumFractionDigits: dec });
-function pairOf(id) { return PAIRS.find(p => p.id === id); }
+function pairOf(id) { return allPairs().find(p => p.id === id); }
+
+/* ---------- busca de pares na OKX (14/12/2026) ----------
+   A lista de instrumentos vem do Worker (/api/instruments, cache 1h);
+   se o backend falhar, tenta a OKX direto (endpoint público). Sem
+   lista, a busca fica indisponível mas os 9 pares fixos continuam. */
+function decFromTick(tick) {
+  const s = String(tick == null ? "" : tick);
+  const i = s.indexOf(".");
+  return i < 0 ? 0 : Math.max(0, s.length - i - 1);
+}
+async function loadInstruments() {
+  try {
+    const r = await fetch(BACKEND_URL + "/api/instruments");
+    if (r.ok) {
+      const j = await r.json();
+      if (j.ok && Array.isArray(j.data) && j.data.length) { instruments = j.data; return; }
+    }
+  } catch (e) { /* cai para o direto na OKX */ }
+  try {
+    const r = await fetch("https://www.okx.com/api/v5/public/instruments?instType=SWAP");
+    const j = await r.json();
+    instruments = (j.data || [])
+      .filter(d => d && typeof d.instId === "string" && d.instId.endsWith("-USDT-SWAP") && d.state === "live")
+      .map(d => ({ instId: d.instId, base: d.ctValCcy || d.instId.split("-")[0], minSz: d.minSz, tickSz: d.tickSz, lotSz: d.lotSz, maxLever: d.lever }));
+  } catch (e) { /* sem lista: a busca fica indisponível */ }
+}
+function matchInstruments(q) {
+  const query = (q || "").trim().toUpperCase();
+  if (!query) return [];
+  const starts = instruments.filter(d => d.base.toUpperCase().startsWith(query));
+  const contains = instruments.filter(d => !d.base.toUpperCase().startsWith(query) && d.base.toUpperCase().includes(query));
+  return starts.concat(contains).slice(0, 8);
+}
+function rebuildPairSelect() {
+  const sel = $("pair"), cur = sel.value;
+  sel.innerHTML = allPairs().map(p => `<option value="${p.id}">${p.label}</option>`).join("");
+  if (allPairs().some(p => p.id === cur)) sel.value = cur;
+}
+function addPair(inst) {
+  if (!allPairs().some(p => p.id === inst.instId)) {
+    state.customPairs.push({ id: inst.instId, label: inst.base + "/USDT", dec: decFromTick(inst.tickSz) });
+    save();
+  }
+  rebuildPairSelect();
+  $("pair").value = inst.instId;
+  $("pairSearch").value = "";
+  $("pairSug").innerHTML = "";
+  $("pairSug").classList.remove("show");
+  $("pairSearchErr").textContent = "";
+  fetchPrices(); render();
+}
+function renderSuggestions() {
+  const box = $("pairSug"), q = $("pairSearch").value;
+  box.innerHTML = "";
+  if (!q.trim()) { box.classList.remove("show"); return; }
+  if (!instruments.length) {
+    box.classList.remove("show");
+    $("pairSearchErr").textContent = "Lista de pares da OKX indisponível no momento — tenta de novo em alguns segundos.";
+    return;
+  }
+  const matches = matchInstruments(q);
+  if (!matches.length) { box.classList.remove("show"); return; }
+  matches.forEach(inst => {
+    const b = document.createElement("button");
+    b.type = "button";
+    const already = allPairs().some(p => p.id === inst.instId);
+    b.innerHTML = "<span>" + inst.base + "/USDT</span><small>" + (already ? "já na lista" : "perpétuo OKX · alav. máx. " + inst.maxLever + "x") + "</small>";
+    b.onmousedown = e => { e.preventDefault(); addPair(inst); };
+    box.appendChild(b);
+  });
+  box.classList.add("show");
+}
+$("pairSearch").addEventListener("input", () => { $("pairSearchErr").textContent = ""; renderSuggestions(); });
+$("pairSearch").addEventListener("keydown", e => {
+  if (e.key !== "Enter") return;
+  e.preventDefault();
+  const q = $("pairSearch").value.trim().toUpperCase();
+  if (!q) return;
+  const exact = instruments.find(d => d.base.toUpperCase() === q);
+  if (exact) { addPair(exact); return; }
+  const matches = matchInstruments(q);
+  if (matches.length === 1) { addPair(matches[0]); return; }
+  $("pairSug").classList.remove("show");
+  $("pairSearchErr").textContent = "Par não encontrado na OKX — verifica o nome e tenta de novo.";
+});
+$("pairSearch").addEventListener("blur", () => setTimeout(() => $("pairSug").classList.remove("show"), 150));
 
 /* ---------- avisos (toast): concluído some em 10 s; erro fica até dispensar ---------- */
 let toastTimer = null;
@@ -255,7 +364,7 @@ function unrealized() { return state.positions.reduce((a, p) => a + pnlOf(p), 0)
 
 /* ---------- preços públicos OKX ---------- */
 async function fetchPrices() {
-  const ids = PAIRS.map(p => p.id).join(",");
+  const ids = allPairs().map(p => p.id).join(",");
   try {
     const r = await fetch("https://www.okx.com/api/v5/market/tickers?instType=SWAP&instId=" + encodeURIComponent(ids));
     const j = await r.json();
@@ -534,12 +643,13 @@ function calcRisk() {
 $("rPct").oninput = calcRisk; $("rTrades").oninput = calcRisk;
 
 /* ---------- repor simulação ---------- */
-$("resetSim").onclick = () => askConfirm("Repor a simulação?", "<p>Apaga posições e histórico da simulação e repõe o saldo virtual em US$ 10.000.</p>", () => { state = { balance: LIMITS.START_BALANCE, positions: [], history: [] }; save(); render(); });
+$("resetSim").onclick = () => askConfirm("Repor a simulação?", "<p>Apaga posições e histórico da simulação e repõe o saldo virtual em US$ 10.000. Os pares que adicionaste pela busca ficam guardados.</p>", () => { state = { balance: LIMITS.START_BALANCE, positions: [], history: [], customPairs: state.customPairs || [] }; save(); render(); });
 
 /* ---------- init ---------- */
-$("pair").innerHTML = PAIRS.map(p => `<option value="${p.id}">${p.label}</option>`).join("");
+rebuildPairSelect();
 $("pair").onchange = render;
 if (window.Telegram && Telegram.WebApp) { Telegram.WebApp.ready(); Telegram.WebApp.expand(); }
+loadInstruments();
 fetchPrices(); setInterval(fetchPrices, 5000); render();
 </script>
 </body>
