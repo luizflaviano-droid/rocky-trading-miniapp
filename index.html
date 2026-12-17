@@ -50,6 +50,7 @@
   .modal .box { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; width:100%; max-width:420px; }
   .modal h3 { font-size:15px; margin-bottom:10px; }
   .modal .actions { display:flex; gap:8px; margin-top:14px; }
+  .modal .actions.top { margin:0 0 12px; }
   .modal .actions button { flex:1; }
   .hist-item { display:flex; justify-content:space-between; padding:7px 0; border-bottom:1px solid var(--line); font-size:13px; }
   .warn { color:var(--amber); font-size:12px; }
@@ -61,6 +62,10 @@
   .sug button small { color:var(--muted); }
   .badge-be { background:#3d2f00; color:#f0b429; border:1px solid var(--amber); border-radius:6px; padding:1px 6px; font-size:11px; font-weight:700; white-space:nowrap; }
   .badge-beplus { background:#0d2b12; color:#7ee787; border:1px solid var(--green); border-radius:6px; padding:1px 6px; font-size:11px; font-weight:700; white-space:nowrap; }
+  .badge-trail { background:#0d1b2e; color:#79c0ff; border:1px solid var(--accent); border-radius:6px; padding:1px 6px; font-size:11px; font-weight:700; white-space:nowrap; }
+  .kv.sl span:last-child { color:var(--red); font-weight:700; }
+  .badge-sl-ok { background:#0d2b12; color:#7ee787; border:1px solid var(--green); border-radius:6px; padding:1px 6px; font-size:11px; font-weight:700; white-space:nowrap; }
+  .badge-sl-warn { background:#3d2f00; color:#f0b429; border:1px solid var(--amber); border-radius:6px; padding:1px 6px; font-size:11px; font-weight:700; white-space:nowrap; }
   .toast { display:none; position:fixed; left:12px; right:12px; bottom:16px; z-index:60; border-radius:10px; padding:12px; font-size:13px; line-height:1.4; }
   .toast.show { display:block; }
   .toast.ok { background:#0d2b12; border:1px solid var(--green); color:#7ee787; }
@@ -75,11 +80,18 @@
   </div>
   <div>
     <button id="riskBtn" title="Calculadora de risco">💡 Risco</button>
+    <button id="refreshApp" title="Limpar a cache e recarregar a app">↻ Atualizar app</button>
     <button id="toggleHide">VER</button>
   </div>
 </div>
 <div class="banner">SIMULAÇÃO · preços reais da OKX · nenhuma ordem real é enviada · stop loss obrigatório</div>
 <div class="banner ok" id="backendBanner">Backend: fase 1 — simulação local, sem backend · sem execução</div>
+<div class="card" id="errBox" style="display:none; border-color:var(--red)">
+  <h2>⚠ ÚLTIMO ERRO <span class="info" data-help="h-err">ⓘ</span></h2>
+  <div class="help" id="h-err">As últimas falhas da app (hora, ação, etapa e erro exato — no máximo 20). Nada falha em silêncio: se um pedido de preço, uma abertura ou outra ação falhar, aparece aqui e é também reportado ao backend. Toca em «Limpar» para apagar a lista.</div>
+  <div id="errList" style="max-height:140px; overflow-y:auto; font-size:12px; line-height:1.6"></div>
+  <button class="ghost" id="errClear" style="margin-top:6px">Limpar erros</button>
+</div>
 
 <div class="tabs">
   <button data-tab="trading" class="active">Trading</button>
@@ -91,17 +103,19 @@
 <section id="tab-trading">
   <div class="card">
     <h2>Saldo virtual <span class="info" data-help="h-saldo">ⓘ</span></h2>
-    <div class="help" id="h-saldo">Conta virtual de US$ 10.000 para treinar. A margem máxima por operação é 3% do saldo (US$ 300 com saldo cheio) — o tamanho que o Luiz já usa. O saldo só muda com lucros e perdas da simulação. Botão "repor" devolve os US$ 10.000.</div>
+    <div class="help" id="h-saldo">Conta virtual de US$ 10.000 para treinar. A margem máxima por operação é 10% do saldo (US$ 1.000 com saldo cheio). O saldo só muda com lucros e perdas da simulação. Botão "repor" devolve os US$ 10.000.</div>
     <div class="kv"><span>Saldo</span><span id="balance">$ —</span></div>
     <div class="kv"><span>Disponível</span><span id="available">$ —</span></div>
     <div class="kv"><span>PnL não realizado</span><span id="unrealized">—</span></div>
-    <div class="kv"><span>Posições abertas</span><span id="openCount">0 / 2</span></div>
+    <div class="kv"><span>Posições abertas</span><span id="openCount">0 / 5</span></div>
+    <p class="warn" id="posWarn" style="display:none"></p>
+    <p class="warn" id="dayLossWarn" style="display:none"></p>
     <button class="ghost" id="resetSim" style="margin-top:6px">Repor simulação (US$ 10.000)</button>
   </div>
 
   <div class="card">
     <h2>Abrir posição <span class="info" data-help="h-open">ⓘ</span></h2>
-    <div class="help" id="h-open">Preço de entrada = preço atual da OKX no momento da confirmação. Alavancagem máxima 3x. Stop loss é obrigatório — sem ele a operação não abre. Take profit é único e opcional. Nada é executado sem você confirmar o resumo. Para testar outro par, escreve o nome na busca abaixo — só entram pares que existem como perpétuo USDT na OKX.</div>
+    <div class="help" id="h-open">Preço de entrada = preço atual da OKX no momento da confirmação. Alavancagem máxima 5x. Stop loss é obrigatório — sem ele a operação não abre. Take profit é único e opcional. Nada é executado sem você confirmar o resumo. Para testar outro par, escreve o nome na busca abaixo — só entram pares que existem como perpétuo USDT na OKX.</div>
     <label>Par (perpétuo OKX)</label>
     <select id="pair"></select>
     <label>Buscar par na OKX</label>
@@ -115,18 +129,22 @@
       <button data-side="long" class="on">LONG ▲</button>
       <button data-side="short">SHORT ▼</button>
     </div>
-    <label>Alavancagem (máx. 3x)</label>
+    <label>Alavancagem (máx. 5x)</label>
     <div class="seg" id="levSeg">
       <button data-lev="1">1x</button>
       <button data-lev="2">2x</button>
       <button data-lev="3" class="on">3x</button>
+      <button data-lev="5">5x</button>
     </div>
-    <label>Margem — % do saldo (máx. 3%)</label>
+    <label>Margem — % do saldo (máx. 10%)</label>
     <div class="seg" id="margSeg">
       <button data-marg="1">1%</button>
       <button data-marg="2">2%</button>
       <button data-marg="3" class="on">3%</button>
+      <button data-marg="5">5%</button>
+      <button data-marg="10">10%</button>
     </div>
+    <div class="warn" id="margWarn" style="display:none; margin-top:4px"></div>
     <div class="kv"><span>Margem</span><span id="margVal">$ —</span></div>
     <div class="kv"><span>Valor da ordem</span><span id="orderVal">$ —</span></div>
     <label>Stop loss (obrigatório)</label>
@@ -141,6 +159,19 @@
 
 <!-- ============ POSIÇÕES ============ -->
 <section id="tab-positions" style="display:none">
+  <div class="card">
+    <h2>Auto-proteção <span class="info" data-help="h-auto">ⓘ</span></h2>
+    <div class="help" id="h-auto">Única automação da app — e só se ligares. Vigia as posições a cada atualização de preço: BE automático — PnL ≥ +10% → stop protege +1% (selo verde «BE+ 1% ✓»); BE+ automático — PnL ≥ +50% → protege +20%; Trailing — quando o PnL máximo chega a +30%, o stop protege máximo −25 pontos (ex.: máx +30% → protege +5%; máx +50% → protege +25%; máx +80% → protege +55%), em passos de pelo menos 2 pontos. Cada patamar dispara uma vez por posição; nunca piora um stop já melhor nem fica além do preço atual; nunca abre nem fecha posições. Desligar pausa tudo. O BE manual continua a ser +0,1% (selo amarelo).</div>
+    <div class="row"><button id="autoToggle" style="flex:1">Auto-proteção: DESLIGADA</button></div>
+    <p class="muted" style="margin-top:6px">Desligada por omissão. Liga se quiseres que a app suba o stop sozinha.</p>
+  </div>
+  <div class="card">
+    <h2>Medidor de risco <span class="info" data-help="h-riskmeter">ⓘ</span></h2>
+    <div class="help" id="h-riskmeter">Risco total não protegido até ao stop: a soma do que perderias se todos os stops disparassem agora. Posições com BE/trailing a proteger lucro contam risco 0. Sem SL válido, o risco é desconhecido e o total é apresentado como mínimo. Limite de referência: 5% da conta. Com valores $ ocultos, mostra só percentagens. Isto é um aviso — não bloqueia aberturas.</div>
+    <div class="kv"><span>Risco total até ao stop</span><span id="riskMeterVal">—</span></div>
+    <div class="kv"><span>% da conta</span><span id="riskMeterPct">—</span></div>
+    <div class="warn" id="riskMeterWarn" style="display:none"></div>
+  </div>
   <div class="sums">
     <div class="box"><b class="pos">POSITIVAS (<span id="nPos">0</span>)</b><span id="sumPos">—</span></div>
     <div class="box"><b class="neg">NEGATIVAS (<span id="nNeg">0</span>)</b><span id="sumNeg">—</span></div>
@@ -165,6 +196,22 @@
     <div class="kv"><span>Taxa de acerto</span><span id="histWinRate">—</span></div>
   </div>
   <div class="card"><div id="histList"><p class="muted">Nenhuma operação fechada ainda.</p></div></div>
+  <div class="card">
+    <h2>Colheita de lucros <span class="info" data-help="h-harvest">ⓘ</span></h2>
+    <div class="help" id="h-harvest">Resumo do lucro realizado na simulação. Lembrete: retira 50% do lucro realizado para segurança/casa. A app só lembra — nunca retira dinheiro.</div>
+    <div class="kv"><span>Lucro realizado hoje</span><span id="harvToday">—</span></div>
+    <div class="kv"><span>Últimos 7 dias</span><span id="harv7d">—</span></div>
+    <div class="kv"><span>Todo o histórico</span><span id="harvAll">—</span></div>
+    <div class="warn" id="harvWarn" style="display:none"></div>
+  </div>
+  <div class="card">
+    <h2>Plano de juros compostos <span class="info" data-help="h-compound">ⓘ</span></h2>
+    <div class="help" id="h-compound">Capitalização com risco proporcional: a margem é % da equity, por isso cresce quando a conta cresce e encolhe quando cai. Nunca aumentes o risco para recuperar perdas (anti-martingale). No fecho mensal, regista lucro realizado e drawdown, retira 50% do lucro e deixa 50% a capitalizar. Revisão mensal de referência no dia 22. Dinheiro de segurança e de longo prazo fica separado do trading. Sem promessas de rentabilidade: avalia por lucro líquido, drawdown e consistência em 3–6 meses.</div>
+    <div class="kv"><span>Lucro realizado este mês</span><span id="compMonth">—</span></div>
+    <div class="kv"><span>Maior perda num dia este mês</span><span id="compDd">—</span></div>
+    <button class="ghost" id="monthCloseBtn" style="margin-top:6px">Registar fecho do mês</button>
+    <div id="monthCloseList" style="margin-top:6px; font-size:12px; line-height:1.6"></div>
+  </div>
 </section>
 
 <!-- ============ MODAIS ============ -->
@@ -172,7 +219,8 @@
 
 <div class="modal" id="bePlusModal"><div class="box">
   <h3>BE+ — proteger lucro</h3>
-  <p class="muted">Escolhe a % do lucro (PnL) a proteger. O stop move-se para um preço que trava esse lucro — convertido pela alavancagem (ex.: 10% a 3x = 3,33% acima da entrada no LONG).</p>
+  <div class="actions top"><button class="ghost" id="bePlusCancel">Cancelar</button><button class="primary" id="bePlusOk">Aplicar BE+</button></div>
+  <p class="muted">Escolhe a % do lucro (PnL) a proteger. O stop move-se para um preço que trava esse lucro — convertido pela alavancagem (ex.: 10% a 5x = 2% acima da entrada no LONG).</p>
   <label>% de lucro a proteger</label>
   <input type="number" id="bePlusPct" value="10" step="0.1" min="0.1" max="100">
   <div class="seg" id="bePlusSeg" style="margin-top:8px">
@@ -181,13 +229,12 @@
   <div class="kv"><span>Novo stop loss</span><span id="bePlusSl">—</span></div>
   <div class="kv"><span>Lucro protegido</span><span id="bePlusProfit">—</span></div>
   <div class="err" id="bePlusErr"></div>
-  <div class="actions"><button class="ghost" id="bePlusCancel">Cancelar</button><button class="primary" id="bePlusOk">Aplicar BE+</button></div>
 </div></div>
 
 <div class="modal" id="confirmModal"><div class="box">
   <h3 id="confirmTitle">Confirmar</h3>
+  <div class="actions top"><button class="ghost" id="confirmCancel">Cancelar</button><button class="primary" id="confirmOk">Confirmar</button></div>
   <div id="confirmBody"></div>
-  <div class="actions"><button class="ghost" id="confirmCancel">Cancelar</button><button class="primary" id="confirmOk">Confirmar</button></div>
 </div></div>
 
 <div class="modal" id="riskModal"><div class="box">
@@ -206,23 +253,52 @@
 
 <script>
 "use strict";
-/* Rocky Trading — OKX · Fase 1 (simulação) — v2 (13/12/2026, pacote novo do Pedrão)
-   Limites travados no código: alavancagem máx. 3x, margem máx. 3% do
-   saldo por operação, máx. 2 posições abertas, stop loss obrigatório,
-   TP único e opcional. Sem execução automática e sem nenhuma chave.
-   Novidades v2: BE com folga de 0,1% (selo amarelo «BE 0,1% ✓»);
-   BE+ editável — % de lucro PnL a proteger, SL convertido pela
+/* Rocky Trading — OKX · Fase 1 (simulação) — v4 (17/12/2026, pacote novo do Pedrão)
+   Limites definidos pelo Luiz em 17/12/2026: alavancagem máx. 5x,
+   margem máx. 10% do saldo por operação, máx. 5 posições abertas,
+   stop loss obrigatório, TP único e opcional. Sem execução
+   automática de aberturas/fechos e sem nenhuma chave. (O pacote do
+   Pedrão permite 10x/15 posições; o Luiz escolheu 5x/5 posições/10%.)
+   Novidades v3: auto-proteção BE/BE+/trailing (única automação),
+   com interruptor na aba Posições, DESLIGADA por omissão — BE auto
+   +1% aos +10% PnL (selo verde «BE+ 1% ✓»), BE+ auto +20% aos +50%,
+   trailing máx −20 pontos desde máx +30% (passos ≥2, selo
+   «Trailing +X% ✓»); auto-refresh de 5 s com pausa (modal aberta,
+   a escrever ou aba em segundo plano); caixa «ÚLTIMO ERRO» no topo
+   (últimas 20 falhas, reportadas ao backend); confirmação
+   Cancelar/Confirmar só no topo; botão «Atualizar app» no topo.
+   Novidades v4: trailing folgado máximo −25 pontos (era −20);
+   linha «Stop Loss» a vermelho/negrito no cartão com selo verde
+   «SL confirmado ✓» (na simulação o SL é executado pela própria
+   app, por isso o selo é sempre confirmado quando a posição tem SL
+   válido) e selo âmbar «SL abertura · não confirmado ⚠» + aviso
+   «posição aberta SEM SL confirmado» só como guarda de segurança;
+   botão discreto «Definir SL» pré-preenchido em cada cartão
+   (confirmação dentro da app, LONG abaixo do preço atual, SHORT
+   acima); arredondamento protetor ao tick (LONG para cima, SHORT
+   para baixo) em BE/BE+/trailing/Definir SL; avisos de risco sem
+   bloquear (limite de 5 posições, margem >3% só excecional,
+   medidor de risco total não protegido até ao SL com limite de 5%
+   da conta, perda realizada de 3% da conta num dia, colheita de
+   lucros com lembrete de retirar 50%); plano de juros compostos
+   na aba Histórico (capitalização com risco proporcional,
+   anti-martingale, fecho mensal com levantamento de 50% do lucro,
+   revisão de referência no dia 22 — só texto, sem lembrete); a app
+   nunca fecha ao confirmar (não há sendData/close nas confirmações
+   — a reserva antiga sendData não existe nesta implementação OKX).
+   Mantido da v2: BE manual +0,1% (selo amarelo «BE 0,1% ✓»); BE+
+   editável — % de lucro PnL a proteger, SL convertido pela
    alavancagem (selo verde «BE+ X% ✓»); sem selo «Já fechado» no
    cartão (a % já fechada só aparece na janela Fechar %); mensagens
    de concluído desaparecem sozinhas ao fim de 10 s (erros ficam
    visíveis até serem dispensados); confirmação sempre dentro da app.
-   Novidade 14/12/2026 (busca de pares): campo «Buscar par na OKX»
+   Mantido de 14/12/2026 (busca de pares): campo «Buscar par na OKX»
    — a lista de perpétuos USDT vem do Worker (/api/instruments, com
    reserva direta na OKX); ao escolher um par ele entra na lista e
    fica guardado (localStorage), e pode abrir posição simulada com
-   os mesmos limites (3x, 3%, máx. 2, stop obrigatório). Par que não
-   existe na OKX não entra — mostra «Par não encontrado na OKX». */
-const LIMITS = { MAX_LEVERAGE: 3, MAX_MARGIN_PCT: 3, MAX_POSITIONS: 2, START_BALANCE: 10000 };
+   os mesmos limites. Par que não existe na OKX não entra — mostra
+   «Par não encontrado na OKX». */
+const LIMITS = { MAX_LEVERAGE: 5, MAX_MARGIN_PCT: 10, MAX_POSITIONS: 5, START_BALANCE: 10000 };
 /* Backend (só para a lista pública de instrumentos; a simulação em si
    continua local). Se o backend falhar, a busca tenta a OKX direto. */
 const BACKEND_URL = "https://rocky-trading-backend.luizflaviano.workers.dev";
@@ -243,6 +319,8 @@ let instruments = []; // lista pública da OKX: {instId, base, minSz, tickSz, lo
 const LS_KEY = "rocky-okx-sim-v1";
 let state = load();
 if (!Array.isArray(state.customPairs)) state.customPairs = [];
+if (typeof state.autoProtect !== "boolean") state.autoProtect = false; // auto-proteção DESLIGADA por omissão (v3)
+if (!Array.isArray(state.monthlyCloses)) state.monthlyCloses = []; // fechos mensais registados (v4)
 function allPairs() { return PAIRS.concat(state.customPairs); }
 let prices = {};          // instId -> {last, high24h, low24h}
 let hidden = true;        // valores em $ ocultos por omissão
@@ -277,14 +355,14 @@ async function loadInstruments() {
       const j = await r.json();
       if (j.ok && Array.isArray(j.data) && j.data.length) { instruments = j.data; return; }
     }
-  } catch (e) { /* cai para o direto na OKX */ }
+  } catch (e) { logError("Pares OKX", "lista de instrumentos (Worker)", e); }
   try {
     const r = await fetch("https://www.okx.com/api/v5/public/instruments?instType=SWAP");
     const j = await r.json();
     instruments = (j.data || [])
       .filter(d => d && typeof d.instId === "string" && d.instId.endsWith("-USDT-SWAP") && d.state === "live")
       .map(d => ({ instId: d.instId, base: d.ctValCcy || d.instId.split("-")[0], minSz: d.minSz, tickSz: d.tickSz, lotSz: d.lotSz, maxLever: d.lever }));
-  } catch (e) { /* sem lista: a busca fica indisponível */ }
+  } catch (e) { logError("Pares OKX", "lista de instrumentos (OKX direto)", e); }
 }
 function matchInstruments(q) {
   const query = (q || "").trim().toUpperCase();
@@ -357,21 +435,105 @@ function showToast(msg, kind) {
   if (kind === "ok") toastTimer = setTimeout(() => { t.classList.remove("show"); }, 10000);
 }
 $("toast").onclick = () => { const t = $("toast"); t.classList.remove("show"); if (toastTimer) { clearTimeout(toastTimer); toastTimer = null; } };
+
+/* ---------- caixa «ÚLTIMO ERRO» (v3): últimas 20 falhas, sem falhar em silêncio ----------
+   Guarda {time, action, step, error} em localStorage (máx. 20) e
+   reporta também ao backend via POST /api/client-error (fire-and-
+   forget: se o reporte falhar, a app continua). */
+const ERR_KEY = "rocky-okx-errors-v1";
+function loadErrors() {
+  try { const a = JSON.parse(localStorage.getItem(ERR_KEY)); return Array.isArray(a) ? a : []; } catch (e) { return []; }
+}
+function logError(action, step, error) {
+  const entry = { time: new Date().toISOString(), action, step, error: String(error && error.message ? error.message : error) };
+  let arr = loadErrors(); arr.push(entry); arr = arr.slice(-20);
+  try { localStorage.setItem(ERR_KEY, JSON.stringify(arr)); } catch (e) { /* sem espaço: a app continua */ }
+  renderErrors();
+  try { fetch(BACKEND_URL + "/api/client-error", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(entry) }).catch(() => {}); } catch (e) { /* fire-and-forget */ }
+}
+function renderErrors() {
+  const arr = loadErrors(), box = $("errBox"), list = $("errList");
+  if (!arr.length) { box.style.display = "none"; return; }
+  box.style.display = "block";
+  list.innerHTML = arr.slice().reverse().map(e => {
+    const h = (e.time || "").slice(11, 19);
+    return "<div><b>" + h + "</b> · " + e.action + " — " + e.step + ": " + e.error + "</div>";
+  }).join("");
+}
+$("errClear").onclick = () => { try { localStorage.removeItem(ERR_KEY); } catch (e) {} renderErrors(); };
+
+/* ---------- auto-proteção BE / BE+ / trailing (v3 — única automação) ----------
+   Desligada por omissão; liga-se no interruptor da aba Posições.
+   Corre a cada refresh de preço. Nunca abre nem fecha posições; só
+   sobe o stop; nunca piora um SL já melhor nem fica além do preço
+   atual. Cada patamar dispara uma vez por posição. O estado da
+   auto-proteção vive na posição (símbolo+direção+entrada).
+   Patamares (PnL % sobre a margem): BE auto +1% aos +10% PnL;
+   BE+ auto +20% aos +50% PnL; trailing ativo com máx PnL ≥ +30%,
+   protege máx −25 pontos (v4; era −20 na v3), só em passos de ≥2 pontos. */
+function runAutoProtect() {
+  if (!state.autoProtect) return;
+  let moved = false;
+  state.positions.forEach(p => {
+    if (!p.auto) p.auto = { beDone: false, bePlusDone: false, maxPct: 0, trailPct: null };
+    const px = prices[p.symbol] ? prices[p.symbol].last : null;
+    if (px == null) return;
+    const pct = pnlPctOf(p);
+    if (pct > p.auto.maxPct) p.auto.maxPct = pct;
+    const maxPct = p.auto.maxPct;
+    let tier = null, protect = 0;
+    if (pct >= 10) { if (!p.auto.beDone) { tier = "be"; protect = 1; } p.auto.beDone = true; }
+    if (pct >= 50) { if (!p.auto.bePlusDone && 20 > protect) { tier = "beplus"; protect = 20; } p.auto.bePlusDone = true; }
+    if (maxPct >= 30) {
+      const tp = maxPct - 25, prev = p.auto.trailPct;
+      if ((prev == null || tp >= prev + 2) && tp > protect) { tier = "trailing"; protect = tp; }
+    }
+    if (!tier) return;
+    const newSl = roundProtective(bePlusSl(p.entry, p.side, p.leverage, protect), p.side, tickSzOf(p.symbol));
+    if (p.side === "long" && newSl <= p.sl) return;   // nunca piora um SL já melhor
+    if (p.side === "short" && newSl >= p.sl) return;  // nunca piora um SL já melhor
+    if (p.side === "long" && newSl >= px) return;     // nunca fica além do preço atual
+    if (p.side === "short" && newSl <= px) return;    // nunca fica além do preço atual
+    p.sl = newSl;
+    if (tier === "trailing") p.auto.trailPct = protect;
+    p.be = tier === "be" ? { kind: "beplus", pct: 1, auto: true }
+         : tier === "beplus" ? { kind: "beplus", pct: 20, auto: true }
+         : { kind: "trailing", pct: protect };
+    moved = true;
+    showToast("Auto-proteção: stop de " + pairOf(p.symbol).label + " movido para proteger +" + protect.toFixed(0) + "% do PnL.", "ok");
+  });
+  if (moved) save();
+}
+function renderAutoToggle() {
+  $("autoToggle").textContent = "Auto-proteção: " + (state.autoProtect ? "LIGADA" : "DESLIGADA");
+}
+$("autoToggle").onclick = () => {
+  state.autoProtect = !state.autoProtect;
+  save(); renderAutoToggle();
+  showToast(state.autoProtect ? "Auto-proteção ligada: a app sobe o stop sozinha (BE +1% aos +10%, BE+ +20% aos +50%, trailing máx −25)." : "Auto-proteção desligada: nada muda sozinho.", "ok");
+};
+
 function usedMargin() { return state.positions.reduce((a, p) => a + p.margin, 0); }
 function pnlOf(p) { const px = prices[p.symbol] ? prices[p.symbol].last : p.entry; return (px - p.entry) * p.qty * (p.side === "long" ? 1 : -1); }
 function pnlPctOf(p) { return p.margin ? (pnlOf(p) / p.margin) * 100 : 0; }
 function unrealized() { return state.positions.reduce((a, p) => a + pnlOf(p), 0); }
 
-/* ---------- preços públicos OKX ---------- */
+/* ---------- preços públicos OKX — auto-refresh 5 s (v3: pausa com modal
+   aberta, a escrever num campo, ou aba em segundo plano) ---------- */
 async function fetchPrices() {
+  if (document.hidden) return;
+  if (document.querySelector(".modal.open")) return;
+  const ae = document.activeElement;
+  if (ae && (ae.tagName === "INPUT" || ae.tagName === "SELECT" || ae.tagName === "TEXTAREA")) return;
   const ids = allPairs().map(p => p.id).join(",");
   try {
     const r = await fetch("https://www.okx.com/api/v5/market/tickers?instType=SWAP&instId=" + encodeURIComponent(ids));
     const j = await r.json();
     (j.data || []).forEach(d => { prices[d.instId] = { last: parseFloat(d.last), high24h: parseFloat(d.high24h), low24h: parseFloat(d.low24h) }; });
-  } catch (e) { /* sem rede: mantém últimos preços; a app avisa no preço */ }
-  checkStops(); render();
+  } catch (e) { logError("Preços OKX", "buscar tickers", e); }
+  checkStops(); runAutoProtect(); render();
 }
+document.addEventListener("visibilitychange", () => { if (!document.hidden) fetchPrices(); });
 function livePrice() { const p = prices[$("pair").value]; return p ? p.last : null; }
 
 /* ---------- stop / take profit (ordens da simulação) ---------- */
@@ -412,7 +574,7 @@ function render() {
     const qty = order / px, risk = Math.abs(px - sl) * qty;
     $("riskVal").textContent = fmtMoney(risk) + " (" + fmtPct(bal ? (risk / bal) * 100 : 0) + " do saldo)";
   } else $("riskVal").textContent = "—";
-  renderPositions(); renderHistory();
+  renderPositions(); renderHistory(); renderRisk();
 }
 function renderPositions() {
   const pos = state.positions.filter(p => pnlOf(p) > 0), neg = state.positions.filter(p => pnlOf(p) <= 0);
@@ -434,10 +596,12 @@ function renderPositions() {
       <div class="kv"><span>Entrada</span><span>${fmtPrice(p.entry, dec)} ${beBadgeHtml(p)}</span></div>
       <div class="kv"><span>Preço atual</span><span>${fmtPrice(px, dec)}</span></div>
       <div class="kv"><span>Margem</span><span>${fmtMoney(p.margin)}</span></div>
-      <div class="kv"><span>Stop</span><span>${fmtPrice(p.sl, dec)}</span></div>
+      <div class="kv sl"><span>Stop Loss</span><span>${slIsValid(p) ? fmtPrice(p.sl, dec) : "—"} ${slSealHtml(p)}</span></div>
+      ${slWarnHtml(p)}
       <div class="kv"><span>Take profit</span><span>${p.tp ? fmtPrice(p.tp, dec) : "—"}</span></div>
       <div class="actions">
         <button data-act="be">BE</button><button data-act="beplus">BE+</button>
+        <button data-act="setsl">Definir SL</button>
         <input type="number" data-close-pct placeholder="%" min="1" max="99" style="width:64px">
         <button data-act="closePct">Fechar %</button>
         <button data-act="close20">20%</button><button data-act="close50">50%</button>
@@ -445,21 +609,23 @@ function renderPositions() {
       </div>`;
     el.querySelector('[data-act="be"]').onclick = () => applyBE(p);
     el.querySelector('[data-act="beplus"]').onclick = () => openBePlus(p);
+    el.querySelector('[data-act="setsl"]').onclick = () => openSetSl(p);
     el.querySelector('[data-act="close"]').onclick = () => askConfirm("Fechar posição?", posSummary(p, 100), () => { doClose(p, 100); showToast("Posição fechada em simulação.", "ok"); });
     el.querySelector('[data-act="close20"]').onclick = () => askConfirm("Fechar 20%?", posSummary(p, 20), () => { doClose(p, 20); showToast("20% fechado em simulação.", "ok"); });
     el.querySelector('[data-act="close50"]').onclick = () => askConfirm("Fechar 50%?", posSummary(p, 50), () => { doClose(p, 50); showToast("50% fechado em simulação.", "ok"); });
     el.querySelector('[data-act="closePct"]').onclick = () => {
       const v = parseFloat(el.querySelector("[data-close-pct]").value);
-      if (!v || v < 1 || v > 99) { alert("Escreva uma percentagem de 1 a 99."); return; }
+      if (!v || v < 1 || v > 99) { const m = "Escreva uma percentagem de 1 a 99 para fechar."; logError("Fechar %", "validação", m); showToast(m, "err"); return; }
       askConfirm("Fechar " + v + "%?", posSummary(p, v), () => { doClose(p, v); showToast(v + "% fechado em simulação.", "ok"); });
     };
     list.appendChild(el);
   });
 }
-/* ---------- selos BE / BE+ (na linha da entrada; nunca «Já fechado» no cartão) ---------- */
+/* ---------- selos BE / BE+ / trailing (na linha da entrada; nunca «Já fechado» no cartão) ---------- */
 function beBadgeHtml(p) {
   if (!p.be) return "";
   if (p.be.kind === "be") return '<span class="badge-be">BE 0,1% ✓</span>';
+  if (p.be.kind === "trailing") return '<span class="badge-trail">Trailing +' + Math.round(p.be.pct) + '% ✓</span>';
   return '<span class="badge-beplus">BE+ ' + p.be.pct + '% ✓</span>';
 }
 /* % já fechada — só de fechos parciais confirmados nesta app (qtyOrig é a
@@ -471,16 +637,197 @@ function closedPctOf(p) {
 function bePlusSl(entry, side, lev, pnlPct) {
   return side === "long" ? entry * (1 + pnlPct / 100 / lev) : entry * (1 - pnlPct / 100 / lev);
 }
+
+/* ---------- arredondamento protetor ao tick (v4) ----------
+   BE/BE+/trailing/Definir SL arredondam ao tickSz do par no sentido
+   que protege mais: LONG para cima, SHORT para baixo. O tick é
+   10^-dec (a casa decimal do par vem do tickSz da OKX). */
+function tickSzOf(symbol) { const p = pairOf(symbol); return p ? Math.pow(10, -(p.dec || 0)) : 0; }
+function roundProtective(price, side, tick) {
+  if (!tick || tick <= 0 || !isFinite(price)) return price;
+  const q = price / tick;
+  const n = side === "long" ? Math.ceil(q - 1e-9) : Math.floor(q + 1e-9);
+  return Math.round(n * tick * 1e12) / 1e12; // limpa o ruído de vírgula flutuante
+}
+
+/* ---------- selo do stop loss (v4) ----------
+   Na simulação o SL é executado pela própria app, por isso o selo é
+   sempre «SL confirmado ✓» quando a posição tem SL válido (adaptação
+   documentada no README). O selo âmbar «SL abertura · não confirmado ⚠»
+   + aviso «posição aberta SEM SL confirmado» só aparecem como guarda
+   de segurança se uma posição ficar sem SL válido — nunca deve
+   acontecer, porque o SL é obrigatório na abertura. */
+function slIsValid(p) { return p.sl != null && isFinite(p.sl) && p.sl > 0; }
+function slSealHtml(p) {
+  if (!slIsValid(p) || p.slConfirmed === false) return '<span class="badge-sl-warn">SL abertura · não confirmado ⚠</span>';
+  return '<span class="badge-sl-ok">SL confirmado ✓</span>';
+}
+function slWarnHtml(p) {
+  if (slIsValid(p) && p.slConfirmed !== false) return "";
+  return '<p class="warn">⚠ posição aberta SEM SL confirmado — usa «Definir SL» para reparar.</p>';
+}
+
+/* ---------- Definir SL (v4) — reparação manual confirmada ----------
+   Botão discreto em cada cartão, pré-preenchido com o SL atual. Abre
+   confirmação dentro da app com entrada, preço atual, SL atual, novo
+   trigger e PnL estimado. LONG exige trigger abaixo do preço atual e
+   SHORT acima. Só aplica após confirmação explícita; se inválido,
+   erro visível e a proteção antiga fica intacta. */
+function validateSetSl(side, trigger, px, dec) {
+  if (!trigger || !isFinite(trigger) || trigger <= 0) return "Escreve um trigger válido acima de 0.";
+  if (side === "long" && trigger >= px) return "No LONG, o trigger tem de ficar abaixo do preço atual (" + fmtPrice(px, dec) + ").";
+  if (side === "short" && trigger <= px) return "No SHORT, o trigger tem de ficar acima do preço atual (" + fmtPrice(px, dec) + ").";
+  return "";
+}
+let setSlPos = null;
+function openSetSl(p) {
+  setSlPos = p;
+  const dec = pairOf(p.symbol).dec, px = prices[p.symbol] ? prices[p.symbol].last : p.entry;
+  const slNow = slIsValid(p) ? p.sl : p.entry;
+  askConfirm("Definir stop loss", `
+    <div class="kv"><span>Par</span><span>${pairOf(p.symbol).label} ${p.side.toUpperCase()} ${p.leverage}x</span></div>
+    <div class="kv"><span>Entrada</span><span>${fmtPrice(p.entry, dec)}</span></div>
+    <div class="kv"><span>Preço atual</span><span>${fmtPrice(px, dec)}</span></div>
+    <div class="kv"><span>SL atual</span><span>${slIsValid(p) ? fmtPrice(p.sl, dec) : "— (sem SL válido)"}</span></div>
+    <label>Novo trigger do stop</label>
+    <input type="number" id="setSlInput" step="any" value="${slNow}">
+    <div class="kv"><span>PnL estimado se o stop disparar</span><span id="setSlPnl">—</span></div>
+    <div class="err" id="setSlErr"></div>
+    <p class="muted" style="margin-top:6px">O trigger é arredondado ao tick no sentido que protege mais (LONG para cima, SHORT para baixo). A proteção antiga só muda depois de confirmares.</p>`,
+    () => {
+      const inp = document.getElementById("setSlInput");
+      const trigger = inp ? parseFloat(inp.value) : NaN;
+      const pxNow = prices[p.symbol] ? prices[p.symbol].last : p.entry;
+      const msg = validateSetSl(p.side, trigger, pxNow, dec);
+      if (msg) { logError("Definir SL", "validação", msg); showToast(msg, "err"); return; }
+      const newSl = roundProtective(trigger, p.side, tickSzOf(p.symbol));
+      p.sl = newSl; p.slConfirmed = true; p.be = null; // reparação manual: o selo anterior já não vale
+      save(); render();
+      showToast("Stop loss definido em " + fmtPrice(newSl, dec) + " · SL confirmado ✓.", "ok");
+    });
+  const inp = document.getElementById("setSlInput");
+  if (inp) inp.oninput = () => {
+    const trigger = parseFloat(inp.value);
+    const msg = validateSetSl(p.side, trigger, px, dec);
+    const errEl = document.getElementById("setSlErr");
+    if (errEl) errEl.textContent = msg;
+    const pnlEl = document.getElementById("setSlPnl");
+    if (pnlEl) {
+      if (!msg && trigger) {
+        const pnl = (trigger - p.entry) * p.qty * (p.side === "long" ? 1 : -1);
+        pnlEl.textContent = fmtMoney(pnl) + " / " + fmtPct(p.margin ? (pnl / p.margin) * 100 : 0);
+      } else pnlEl.textContent = "—";
+    }
+    $("confirmOk").disabled = !!msg;
+  };
+  if (inp) inp.oninput();
+}
+
+/* ---------- medidor de risco total até ao SL (v4) ----------
+   Soma do que se perderia se todos os stops disparassem agora.
+   Posições com o SL a proteger lucro (SL além da entrada) contam
+   risco 0. Sem SL válido, o risco é desconhecido e o total é um
+   mínimo. Limite de referência: 5% da conta. Só avisa — não bloqueia. */
+function positionRisk(p) {
+  if (!slIsValid(p)) return { risk: 0, unknown: true };
+  if (p.side === "long") return { risk: p.sl >= p.entry ? 0 : (p.entry - p.sl) * p.qty, unknown: false };
+  return { risk: p.sl <= p.entry ? 0 : (p.sl - p.entry) * p.qty, unknown: false };
+}
+function totalRisk() {
+  let risk = 0, unknown = false;
+  state.positions.forEach(p => { const r = positionRisk(p); risk += r.risk; if (r.unknown) unknown = true; });
+  return { risk, pct: state.balance ? (risk / state.balance) * 100 : 0, unknown };
+}
+
+/* ---------- lucro realizado por período (v4) ---------- */
+function realizedToday() {
+  const today = new Date().toDateString();
+  return state.history.filter(x => x.at && new Date(x.at).toDateString() === today).reduce((a, x) => a + x.pnl, 0);
+}
+function realizedSince(days) {
+  const cut = Date.now() - days * 864e5;
+  return state.history.filter(x => x.at && new Date(x.at).getTime() >= cut).reduce((a, x) => a + x.pnl, 0);
+}
+function realizedThisMonth() {
+  const now = new Date();
+  return state.history.filter(x => { const d = new Date(x.at); return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth(); }).reduce((a, x) => a + x.pnl, 0);
+}
+function worstDayThisMonth() {
+  const now = new Date(), byDay = {};
+  state.history.forEach(x => {
+    const d = new Date(x.at);
+    if (d.getFullYear() !== now.getFullYear() || d.getMonth() !== now.getMonth()) return;
+    const k = d.toDateString();
+    byDay[k] = (byDay[k] || 0) + x.pnl;
+  });
+  let worst = null;
+  Object.keys(byDay).forEach(k => { if (worst == null || byDay[k] < worst.pnl) worst = { day: k, pnl: byDay[k] }; });
+  return worst;
+}
+
+/* ---------- avisos de risco (v4) — mostram, NÃO bloqueiam ----------
+   (a) limite de 5 posições (o pacote fala em 6–8, mas o limite do Luiz
+   é 5); (b) margem >3% só excecional (normal 1–2%, máx. dele 10%);
+   (c) medidor de risco total até ao SL (limite 5% da conta);
+   (d) perda realizada de 3% da conta num dia — parar novas aberturas
+   nesse dia. */
+function renderRisk() {
+  const atLimit = state.positions.length >= LIMITS.MAX_POSITIONS;
+  $("posWarn").style.display = atLimit ? "block" : "none";
+  if (atLimit) $("posWarn").textContent = "No limite de 5 posições — sem abrir novas até fechar alguma. (O pacote fala em 6–8, mas o teu limite é 5.)";
+  $("margWarn").style.display = marginPct > 3 ? "block" : "none";
+  if (marginPct > 3) $("margWarn").textContent = "Margem de " + marginPct + "% — acima do normal (1–2%); 3% só excecional. O máximo continua 10%.";
+  const loss = realizedToday();
+  const hitDayLoss = loss <= -0.03 * state.balance;
+  $("dayLossWarn").style.display = hitDayLoss ? "block" : "none";
+  if (hitDayLoss) $("dayLossWarn").textContent = "Perda realizada hoje: " + fmtMoney(loss) + " (" + fmtPct(state.balance ? (loss / state.balance) * 100 : 0) + ") — atingiste −3% da conta. Evita novas aberturas hoje.";
+  const tr = totalRisk();
+  if (hidden) {
+    $("riskMeterVal").textContent = "oculto";
+    $("riskMeterPct").textContent = fmtPct(tr.pct) + " da conta" + (tr.unknown ? " (mínimo)" : "");
+  } else {
+    $("riskMeterVal").textContent = fmtMoney(tr.risk) + (tr.unknown ? " (mínimo)" : "");
+    $("riskMeterPct").textContent = fmtPct(tr.pct) + " da conta";
+  }
+  const warns = [];
+  if (tr.unknown) warns.push("⚠ Há posição sem SL válido — o total é um mínimo.");
+  if (tr.pct > 5) warns.push("Risco total acima de 5% da conta — revê os stops antes de abrir mais.");
+  $("riskMeterWarn").style.display = warns.length ? "block" : "none";
+  $("riskMeterWarn").textContent = warns.join(" ");
+}
+
+/* ---------- colheita de lucros + plano de juros compostos (v4) ---------- */
+function renderHarvestCompound() {
+  const today = realizedToday(), d7 = realizedSince(7), all = state.history.reduce((a, x) => a + x.pnl, 0);
+  $("harvToday").textContent = fmtMoney(today) + " / " + fmtPct(state.balance ? (today / state.balance) * 100 : 0);
+  $("harv7d").textContent = fmtMoney(d7) + " / " + fmtPct(state.balance ? (d7 / state.balance) * 100 : 0);
+  $("harvAll").textContent = fmtMoney(all) + " / " + fmtPct(LIMITS.START_BALANCE ? (all / LIMITS.START_BALANCE) * 100 : 0);
+  $("harvWarn").style.display = all > 0 ? "block" : "none";
+  if (all > 0) $("harvWarn").textContent = "Lembrete: retira 50% do lucro realizado (" + fmtMoney(all / 2) + ") para segurança/casa. A app só lembra — nunca retira dinheiro.";
+  const month = realizedThisMonth(), worst = worstDayThisMonth();
+  $("compMonth").textContent = fmtMoney(month) + " / " + fmtPct(state.balance ? (month / state.balance) * 100 : 0);
+  $("compDd").textContent = worst ? fmtMoney(worst.pnl) + " (" + worst.day + ")" : "—";
+  renderMonthCloses();
+}
+function renderMonthCloses() {
+  const list = $("monthCloseList");
+  if (!state.monthlyCloses.length) { list.innerHTML = '<p class="muted">Nenhum fecho mensal registado ainda.</p>'; return; }
+  list.innerHTML = state.monthlyCloses.map(c => `<div class="kv"><span>${c.month}</span><span>lucro ${fmtMoney(c.realized)} · drawdown ${fmtMoney(c.drawdown)} · levantar 50%: ${fmtMoney(c.withdraw50)}</span></div>`).join("");
+}
 function applyBE(p) {
   const dec = pairOf(p.symbol).dec;
   const px = prices[p.symbol] ? prices[p.symbol].last : p.entry;
-  const newSl = p.side === "long" ? p.entry * 1.001 : p.entry * 0.999;
+  const newSl = roundProtective(p.side === "long" ? p.entry * 1.001 : p.entry * 0.999, p.side, tickSzOf(p.symbol));
   if (p.side === "long" && px <= newSl) {
-    showToast("Ainda não dá para mover para BE: o preço atual (" + fmtPrice(px, dec) + ") está abaixo do stop resultante (" + fmtPrice(newSl, dec) + "). Espera o preço subir acima de " + fmtPrice(newSl, dec) + ".", "err");
+    const msg = "Ainda não dá para mover para BE: o preço atual (" + fmtPrice(px, dec) + ") está abaixo do stop resultante (" + fmtPrice(newSl, dec) + "). Espera o preço subir acima de " + fmtPrice(newSl, dec) + ".";
+    logError("BE manual", "validação", msg);
+    showToast(msg, "err");
     return;
   }
   if (p.side === "short" && px >= newSl) {
-    showToast("Ainda não dá para mover para BE: o preço atual (" + fmtPrice(px, dec) + ") está acima do stop resultante (" + fmtPrice(newSl, dec) + "). Espera o preço descer abaixo de " + fmtPrice(newSl, dec) + ".", "err");
+    const msg = "Ainda não dá para mover para BE: o preço atual (" + fmtPrice(px, dec) + ") está acima do stop resultante (" + fmtPrice(newSl, dec) + "). Espera o preço descer abaixo de " + fmtPrice(newSl, dec) + ".";
+    logError("BE manual", "validação", msg);
+    showToast(msg, "err");
     return;
   }
   p.sl = newSl; p.be = { kind: "be" }; save(); render();
@@ -507,7 +854,7 @@ function updateBePlusResult() {
     $("bePlusSl").textContent = "—"; $("bePlusProfit").textContent = "—";
     $("bePlusOk").disabled = true; return;
   }
-  const newSl = bePlusSl(p.entry, p.side, p.leverage, pct);
+  const newSl = roundProtective(bePlusSl(p.entry, p.side, p.leverage, pct), p.side, tickSzOf(p.symbol));
   const px = prices[p.symbol] ? prices[p.symbol].last : p.entry;
   $("bePlusSl").textContent = fmtPrice(newSl, dec);
   $("bePlusProfit").textContent = fmtMoney(p.margin * pct / 100) + " (" + fmtPct(pct) + " do PnL)";
@@ -527,10 +874,12 @@ $("bePlusOk").onclick = () => {
   const p = bePlusPos; if (!p) return;
   const pct = parseFloat($("bePlusPct").value);
   const dec = pairOf(p.symbol).dec;
-  const newSl = bePlusSl(p.entry, p.side, p.leverage, pct);
+  const newSl = roundProtective(bePlusSl(p.entry, p.side, p.leverage, pct), p.side, tickSzOf(p.symbol));
   const px = prices[p.symbol] ? prices[p.symbol].last : p.entry;
   if (!pct || pct < 0.1 || pct > 100 || (p.side === "long" && newSl >= px) || (p.side === "short" && newSl <= px)) {
-    updateBePlusResult(); return; // preço andou entretanto: revalidar e recusar com mensagem
+    updateBePlusResult(); // preço andou entretanto: revalidar e recusar com mensagem
+    logError("BE+", "validação", $("bePlusErr").textContent || "BE+ recusado: preço atual aquém do stop resultante.");
+    return;
   }
   p.sl = newSl; p.be = { kind: "beplus", pct }; save(); render();
   $("bePlusModal").classList.remove("open"); bePlusPos = null;
@@ -567,26 +916,29 @@ function renderHistory() {
   const list = $("histList");
   if (!h.length) { list.innerHTML = "<p class='muted'>Nenhuma operação fechada ainda.</p>"; return; }
   list.innerHTML = h.map(x => `<div class="hist-item"><span>${pairOf(x.symbol).label} · ${x.side.toUpperCase()} ${x.leverage}x · ${x.reason}<br><span class="muted">${fmtPrice(x.entry, pairOf(x.symbol).dec)} → ${fmtPrice(x.exit, pairOf(x.symbol).dec)}</span></span><span class="${x.pnl >= 0 ? "pos" : "neg"}">${fmtMoney(x.pnl)} / ${fmtPct(x.margin ? (x.pnl / x.margin) * 100 : 0)}</span></div>`).join("");
+  renderHarvestCompound();
 }
 
 /* ---------- modal de confirmação ---------- */
 function askConfirm(title, bodyHtml, fn) {
   $("confirmTitle").textContent = title; $("confirmBody").innerHTML = bodyHtml;
+  $("confirmOk").disabled = false; // repor: o Definir SL pode tê-lo desativado
   pendingAction = fn; $("confirmModal").classList.add("open");
 }
 $("confirmCancel").onclick = () => { pendingAction = null; $("confirmModal").classList.remove("open"); };
 $("confirmOk").onclick = () => { $("confirmModal").classList.remove("open"); if (pendingAction) { pendingAction(); pendingAction = null; } };
 
 /* ---------- abrir posição ---------- */
+function formError(msg) { $("formErr").textContent = msg; if (msg) logError("Abrir posição", "validação", msg); }
 $("openBtn").onclick = () => {
   const err = $("formErr"); err.textContent = "";
-  if (state.positions.length >= LIMITS.MAX_POSITIONS) { err.textContent = "Limite atingido: máximo de " + LIMITS.MAX_POSITIONS + " posições abertas."; return; }
-  const px = livePrice(); if (!px) { err.textContent = "Sem preço da OKX no momento — tente de novo em alguns segundos."; return; }
+  if (state.positions.length >= LIMITS.MAX_POSITIONS) { formError("Limite atingido: máximo de " + LIMITS.MAX_POSITIONS + " posições abertas."); return; }
+  const px = livePrice(); if (!px) { formError("Sem preço da OKX no momento — tente de novo em alguns segundos."); return; }
   const sl = parseFloat($("sl").value), tp = parseFloat($("tp").value);
-  if (!sl || sl <= 0) { err.textContent = "Stop loss é obrigatório."; return; }
-  if (side === "long" && sl >= px) { err.textContent = "No LONG, o stop tem de ficar abaixo do preço atual."; return; }
-  if (side === "short" && sl <= px) { err.textContent = "No SHORT, o stop tem de ficar acima do preço atual."; return; }
-  if (tp && ((side === "long" && tp <= px) || (side === "short" && tp >= px))) { err.textContent = "O take profit tem de ficar a favor do preço atual."; return; }
+  if (!sl || sl <= 0) { formError("Stop loss é obrigatório."); return; }
+  if (side === "long" && sl >= px) { formError("No LONG, o stop tem de ficar abaixo do preço atual."); return; }
+  if (side === "short" && sl <= px) { formError("No SHORT, o stop tem de ficar acima do preço atual."); return; }
+  if (tp && ((side === "long" && tp <= px) || (side === "short" && tp >= px))) { formError("O take profit tem de ficar a favor do preço atual."); return; }
   const marg = state.balance * marginPct / 100, order = marg * leverage, qty = order / px;
   const risk = Math.abs(px - sl) * qty;
   const dec = pairOf($("pair").value).dec;
@@ -598,9 +950,10 @@ $("openBtn").onclick = () => {
     <div class="kv"><span>Quantidade</span><span>${qty.toFixed(4)}</span></div>
     <div class="kv"><span>Stop loss</span><span>${fmtPrice(sl, dec)} · risco ${fmtMoney(risk)}</span></div>
     <div class="kv"><span>Take profit</span><span>${tp ? fmtPrice(tp, dec) : "—"}</span></div>
+    ${marginPct > 3 ? '<p class="warn" style="margin-top:8px">Margem de ' + marginPct + '% — acima do normal (1–2%); 3% só excecional.</p>' : ""}
     <p class="warn" style="margin-top:8px">Simulação — nenhuma ordem real é enviada à OKX.</p>`,
     () => {
-      state.positions.push({ id: Date.now(), symbol: $("pair").value, side, entry: px, qty, qtyOrig: qty, margin: marg, leverage, sl, tp: tp || null, be: null, at: new Date().toISOString() });
+      state.positions.push({ id: Date.now(), symbol: $("pair").value, side, entry: px, qty, qtyOrig: qty, margin: marg, leverage, sl, tp: tp || null, be: null, slConfirmed: true, at: new Date().toISOString() });
       save(); render(); showToast("Posição aberta em simulação · " + pairOf($("pair").value).label + " " + side.toUpperCase() + " " + leverage + "x.", "ok"); switchTab("positions");
     });
 };
@@ -643,9 +996,36 @@ function calcRisk() {
 $("rPct").oninput = calcRisk; $("rTrades").oninput = calcRisk;
 
 /* ---------- repor simulação ---------- */
-$("resetSim").onclick = () => askConfirm("Repor a simulação?", "<p>Apaga posições e histórico da simulação e repõe o saldo virtual em US$ 10.000. Os pares que adicionaste pela busca ficam guardados.</p>", () => { state = { balance: LIMITS.START_BALANCE, positions: [], history: [], customPairs: state.customPairs || [] }; save(); render(); });
+$("resetSim").onclick = () => askConfirm("Repor a simulação?", "<p>Apaga posições e histórico da simulação e repõe o saldo virtual em US$ 10.000. Os pares que adicionaste pela busca e os fechos mensais registados ficam guardados.</p>", () => { state = { balance: LIMITS.START_BALANCE, positions: [], history: [], customPairs: state.customPairs || [], monthlyCloses: state.monthlyCloses || [] }; save(); render(); });
+
+/* ---------- registar fecho do mês (v4) — só regista, não move dinheiro ---------- */
+$("monthCloseBtn").onclick = () => {
+  const month = realizedThisMonth(), worst = worstDayThisMonth();
+  const dd = worst ? worst.pnl : 0;
+  const label = new Date().toISOString().slice(0, 7);
+  askConfirm("Registar fecho do mês?", `
+    <div class="kv"><span>Mês</span><span>${label}</span></div>
+    <div class="kv"><span>Lucro realizado</span><span>${fmtMoney(month)}</span></div>
+    <div class="kv"><span>Drawdown (pior dia)</span><span>${fmtMoney(dd)}</span></div>
+    <div class="kv"><span>Levantar 50% do lucro</span><span>${month > 0 ? fmtMoney(month / 2) : "—"}</span></div>
+    <div class="kv"><span>Deixar a capitalizar</span><span>${month > 0 ? fmtMoney(month / 2) : "—"}</span></div>
+    <p class="muted" style="margin-top:6px">Isto só regista o fecho na app — não move dinheiro nenhum. Revisão mensal de referência no dia 22.</p>`,
+    () => {
+      state.monthlyCloses.push({ month: label, realized: month, drawdown: dd, withdraw50: month > 0 ? month / 2 : 0, at: new Date().toISOString() });
+      save(); renderHarvestCompound();
+      showToast("Fecho do mês " + label + " registado.", "ok");
+    });
+};
+
+/* ---------- atualizar app (v3): limpa a cache e recarrega com cache-bust,
+   preservando o estado guardado em localStorage ---------- */
+$("refreshApp").onclick = () => {
+  try { if (window.caches) caches.keys().then(ks => ks.forEach(k => caches.delete(k))).catch(() => {}); } catch (e) {}
+  location.href = location.pathname + "?v=" + Date.now();
+};
 
 /* ---------- init ---------- */
+renderErrors(); renderAutoToggle();
 rebuildPairSelect();
 $("pair").onchange = render;
 if (window.Telegram && Telegram.WebApp) { Telegram.WebApp.ready(); Telegram.WebApp.expand(); }
